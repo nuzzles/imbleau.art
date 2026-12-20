@@ -1,4 +1,5 @@
 use super::*;
+use aws_sdk_sesv2::error::ProvideErrorMetadata;
 use aws_sdk_sesv2::types::{Body, Content, Destination, EmailContent, Message};
 use axum::{extract::Request, middleware::Next};
 use serde::Deserialize;
@@ -56,11 +57,13 @@ pub async fn forgot(State(app): State<Shared>, Json(input): Json<Recovery>) -> S
     StatusCode::ACCEPTED
 }
 
+const ADDRESS_COOLDOWN: i64 = 900;
+
 async fn claim(db: &mut sqlx::PgConnection, email: &str, now: i64) -> anyhow::Result<bool> {
     // A shared cooldown bounds alias abuse. Both claims commit together.
     use sqlx::Connection;
     let mut tx = db.begin().await?;
-    for (name, seconds) in [("global", 30), (email, 900)] {
+    for (name, seconds) in [("global", 30), (email, ADDRESS_COOLDOWN)] {
         let updated =
             sqlx::query("UPDATE recovery SET next_send=$2 WHERE mailbox=$1 AND next_send <= $3")
                 .bind(name)
@@ -85,39 +88,68 @@ async fn claim(db: &mut sqlx::PgConnection, email: &str, now: i64) -> anyhow::Re
     Ok(true)
 }
 
-async fn send_setup(app: &App, cloud: &Cloud, email: &str) -> anyhow::Result<()> {
-    let mut db = app.db.connect().await?;
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)?
-        .as_secs() as i64;
-    if !claim(&mut db, email, now).await? {
-        return Ok(());
-    }
-    let message = format!(
-        include_str!("../setup.txt"),
-        origin = app.origin,
-        key = app.key
-    );
-    let content = Message::builder()
+// Keep the shared limit, and never shorten a newer reservation.
+async fn release_rejected(db: &mut sqlx::PgConnection, email: &str, now: i64) -> sqlx::Result<()> {
+    sqlx::query("UPDATE recovery SET next_send=$1 WHERE mailbox=$2 AND next_send=$3")
+        .bind(now)
+        .bind(email)
+        .bind(now + ADDRESS_COOLDOWN)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+fn setup_message(origin: &str, key: &str) -> anyhow::Result<Message> {
+    let message = format!(include_str!("../setup.txt"), origin = origin, key = key);
+    Ok(Message::builder()
         .subject(
             Content::builder()
+                .charset("UTF-8")
                 .data("Set up your imbleau.art gallery")
                 .build()?,
         )
         .body(
             Body::builder()
-                .text(Content::builder().data(message).build()?)
+                .text(Content::builder().charset("UTF-8").data(message).build()?)
                 .build(),
         )
-        .build();
-    cloud
+        .build())
+}
+
+async fn send_setup(app: &App, cloud: &Cloud, email: &str) -> anyhow::Result<()> {
+    let content = setup_message(&app.origin, &app.key)?;
+    let mut db = app.db.connect().await?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_secs() as i64;
+    if !claim(&mut db, email, now).await? {
+        tracing::info!("Gallery setup mail rate limited");
+        return Ok(());
+    }
+    let result = cloud
         .ses
         .send_email()
         .from_email_address(&cloud.sender)
         .destination(Destination::builder().to_addresses(email).build())
         .content(EmailContent::builder().simple(content).build())
         .send()
-        .await?;
+        .await;
+    match result {
+        Ok(_) => tracing::info!("SES accepted gallery setup mail"),
+        Err(error) => {
+            // The full SDK error can include the recipient or message contents.
+            let status = error.raw_response().map(|r| r.status().as_u16());
+            tracing::error!(
+                ses_code = error.code().unwrap_or("unknown"),
+                ses_status = status,
+                "SES submission failed"
+            );
+            // On a timeout the message may already be in flight.
+            if status.is_some_and(|code| (400..500).contains(&code)) {
+                release_rejected(&mut db, email, now).await?;
+            }
+        }
+    }
     Ok(())
 }
 
@@ -125,6 +157,15 @@ async fn send_setup(app: &App, cloud: &Cloud, email: &str) -> anyhow::Result<()>
 mod tests {
     use super::*;
     use std::env;
+
+    #[test]
+    fn setup_mail_declares_utf8() {
+        let message = setup_message("https://example.org", "test-key").unwrap();
+        let text = message.body().unwrap().text().unwrap();
+        assert_eq!(text.charset(), Some("UTF-8"));
+        assert!(text.data().contains("https://example.org/mcp"));
+        assert!(text.data().contains("test-key"));
+    }
 
     #[test]
     fn only_exact_family_domains() {
@@ -158,6 +199,11 @@ mod tests {
         assert!(!claim(&mut db, "one", 130).await?);
         assert!(claim(&mut db, "two", 130).await?);
         assert!(claim(&mut db, "one", 1000).await?);
+        release_rejected(&mut db, "one", 1000).await?;
+        assert!(!claim(&mut db, "one", 1029).await?);
+        assert!(claim(&mut db, "one", 1030).await?);
+        release_rejected(&mut db, "one", 1000).await?;
+        assert!(!claim(&mut db, "one", 1060).await?);
         Ok(())
     }
 

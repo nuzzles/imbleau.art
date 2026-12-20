@@ -73,7 +73,15 @@ Every recipient, including forwarding aliases and catch-all destinations, can ed
 entire gallery in that environment. Review mail routing before deployment. The
 current key and setup instructions are sent as email. The API returns 202 for
 well-formed requests regardless of delivery and enforces a 15-minute cooldown per
-address and 30 seconds globally. Do not use a real address in automated tests.
+address and 30 seconds globally. An explicit 4xx rejection from SES releases the
+address cooldown. The global limit remains, and ambiguous outcomes such as network
+timeouts keep both limits to prevent duplicate sends. Do not use a real address in
+automated tests.
+
+To diagnose a missing email, filter the Lambda log group for the `/forgot` route.
+Check for a rate limit, an SES submission failure (`ses_code` and `ses_status`
+when available), or SES acceptance. Acceptance does not guarantee inbox delivery.
+Never log the full SDK error, address or email contents.
 
 The domain owners manage both SES identities and their DKIM records outside
 Terraform. Each deployment checks that `imbleau.art` and `imbleau.com` are
