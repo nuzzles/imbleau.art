@@ -1,10 +1,11 @@
 locals {
-  api_name   = "imbleau-art-api-${var.environment}"
-  api_host   = var.environment == "prod" ? "api.imbleau.art" : "api-${var.environment}.imbleau.art"
-  api_origin = "https://${local.api_host}"
-  mail_host  = var.environment == "prod" ? local.zone_name : local.api_host
-  sender     = "gallery@${local.mail_host}"
-  dsql_host  = "${aws_dsql_cluster.gallery.identifier}.dsql.us-east-1.on.aws"
+  api_name     = "imbleau-art-api-${var.environment}"
+  api_host     = var.environment == "prod" ? "api.imbleau.art" : "api-${var.environment}.imbleau.art"
+  api_origin   = "https://${local.api_host}"
+  mail_domains = [local.zone_name, "imbleau.com"]
+  sender_name  = var.environment == "prod" ? "gallery" : "gallery-${var.environment}"
+  sender       = "${local.sender_name}@${local.zone_name}"
+  dsql_host    = "${aws_dsql_cluster.gallery.identifier}.dsql.us-east-1.on.aws"
 }
 
 resource "aws_dsql_cluster" "gallery" {
@@ -47,21 +48,17 @@ resource "aws_secretsmanager_secret_version" "artist" {
   secret_string_wo_version = var.artist_key_version
 }
 
-resource "aws_sesv2_email_identity" "gallery" {
-  email_identity = local.mail_host
-  dkim_signing_attributes {
-    next_signing_key_length = "RSA_2048_BIT"
-  }
-}
+# The domain owners manage SES verification and DKIM outside all three states.
+data "aws_sesv2_email_identity" "mail" {
+  for_each       = toset(local.mail_domains)
+  email_identity = each.key
 
-resource "cloudflare_dns_record" "dkim" {
-  count   = 3
-  zone_id = data.cloudflare_zone.site.id
-  name    = "${sort(aws_sesv2_email_identity.gallery.dkim_signing_attributes[0].tokens)[count.index]}._domainkey.${local.mail_host}"
-  content = "${sort(aws_sesv2_email_identity.gallery.dkim_signing_attributes[0].tokens)[count.index]}.dkim.amazonses.com"
-  type    = "CNAME"
-  proxied = false
-  ttl     = 60
+  lifecycle {
+    postcondition {
+      condition     = self.verified_for_sending_status
+      error_message = "Verify the SES identity for ${each.key} in us-east-1 before deploying."
+    }
+  }
 }
 
 resource "aws_cloudwatch_log_group" "api" {
@@ -99,10 +96,10 @@ resource "aws_iam_role_policy" "api" {
         Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject"], Resource = "${aws_s3_bucket.photos.arn}/*"
       },
       {
-        Effect = "Allow", Action = "ses:SendEmail", Resource = aws_sesv2_email_identity.gallery.arn
+        Effect = "Allow", Action = "ses:SendEmail", Resource = data.aws_sesv2_email_identity.mail[local.zone_name].arn
         Condition = {
           StringEquals              = { "ses:FromAddress" = local.sender }
-          "ForAllValues:StringLike" = { "ses:Recipients" = ["*@imbleau.art", "*@imbleau.com"] }
+          "ForAllValues:StringLike" = { "ses:Recipients" = [for domain in local.mail_domains : "*@${domain}"] }
         }
       }
     ]
