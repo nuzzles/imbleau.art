@@ -47,3 +47,35 @@ terraform -chdir=terraform init -backend=false -input=false -lockfile=readonly
 terraform -chdir=terraform validate
 terraform -chdir=terraform test
 ```
+
+## Gallery service
+
+The same workflow builds the ARM64 Rust Lambda, provisions its regional API Gateway
+hostname and certificate, initializes Aurora DSQL and grants the application role
+read, insert and update privileges. Each environment has a separate private,
+versioned photo bucket, database, SES identity and Secrets Manager secret.
+Promotions ship code and schema only. Artist data stays in its original environment.
+DSQL charges for usage and storage. Secrets Manager and stored objects can incur idle costs.
+
+The deployment principal also needs access to Lambda, IAM roles and policies including
+PassRole, API Gateway, CloudWatch Logs, DSQL including DbConnectAdmin, SES, Secrets
+Manager and the photo bucket. For manual plans set `TF_VAR_lambda_zip_path` to the
+absolute path of the built `bootstrap.zip`. The [deployment workflow](../.github/workflows/deploy.yml)
+pins Cargo Lambda and Zig and shows the build command.
+
+Terraform generates a random key through an ephemeral password and a write-only
+secret version. Only the ARN reaches the Lambda configuration. To revoke access,
+increment `artist_key_version` in the relevant environment's tfvars and deploy.
+All users of the old key must reconnect. Never print the secret or store it in Git.
+
+`POST /forgot` accepts any mailbox on exactly `imbleau.art` or `imbleau.com`.
+Every recipient, including forwarding aliases and catch-all destinations, can edit the
+entire gallery in that environment. Review mail routing before deployment. The
+current key and setup instructions are sent as email. The API returns 202 for
+well-formed requests regardless of delivery and enforces a 15-minute cooldown per
+address and 30 seconds globally. Do not use a real address in automated tests.
+
+SES in us-east-1 requires verified senders. Terraform publishes DKIM records for the
+dev and staging API subdomains and for the apex in production. While SES is in the
+sandbox, recipient addresses or their domains must also be verified. Sending to
+arbitrary recipients on both domains requires verified domains or SES production access.

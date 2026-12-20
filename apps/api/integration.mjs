@@ -1,0 +1,115 @@
+import assert from "node:assert/strict"
+import { randomBytes } from "node:crypto"
+import { spawn } from "node:child_process"
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+import { createInterface } from "node:readline"
+import { setTimeout as sleep } from "node:timers/promises"
+
+const folder = await mkdtemp(join(tmpdir(), "art-test-"))
+const key = randomBytes(32).toString("hex")
+const origin = "http://127.0.0.1:9000"
+const binary = resolve(process.env.CARGO_TARGET_DIR ?? "target", "debug/art-api")
+const api = spawn(binary, [], {
+    cwd: folder,
+    env: { ...process.env, SERVICE_API_KEY: key },
+    stdio: "inherit",
+})
+const client = spawn(process.execPath, ["apps/api/desktop.mjs"], {
+    env: { ART_ENV: "local", ART_FOLDER: folder, SERVICE_API_KEY: key },
+    stdio: ["pipe", "pipe", "inherit"],
+})
+const lines = createInterface({ input: client.stdout })[Symbol.asyncIterator]()
+let seq = 0
+async function rpc(method, params) {
+    client.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: ++seq, method, params }) + "\n")
+    const line = (await lines.next()).value
+    assert.ok(line && !line.includes(key))
+    const message = JSON.parse(line)
+    assert.equal(message.id, seq)
+    return message
+}
+async function call(name, args) {
+    const { result, error } = await rpc("tools/call", { name, arguments: args })
+    assert.equal(error, undefined)
+    assert.ok(!result.isError, JSON.stringify(result.structuredContent))
+    return result.structuredContent?.result ?? result.content[0]
+}
+
+async function http(method, path, body, expected = 200, auth = true) {
+    const response = await fetch(origin + path, {
+        method,
+        headers: {
+            "Content-Type": Buffer.isBuffer(body) ? "image/png" : "application/json",
+            ...(auth ? { "X-API-Key": key } : {}),
+        },
+        body: Buffer.isBuffer(body) ? body : JSON.stringify(body),
+    })
+    assert.equal(response.status, expected, method + " " + path)
+    if (response.headers.get("content-type") === "image/jpeg") return Buffer.from(await response.arrayBuffer())
+    const text = await response.text()
+    assert.ok(!text.includes(key))
+    return text && JSON.parse(text)
+}
+
+try {
+    for (let i = 0; i < 600; i++) {
+        assert.equal(api.exitCode, null, "Local API stopped before it was ready")
+        if (await fetch(origin + "/").catch(() => false)) break
+        await sleep(100)
+    }
+    assert.equal((await http("GET", "/health", undefined, 200, false)).status, "ok")
+    await http("POST", "/forgot", { email: "ignored@example.org" }, 202, false)
+    await http("POST", "/mcp", {}, 401, false)
+    assert.equal((await http("GET", "/whoami")).role, "artist")
+    const init = await rpc("initialize", {
+        protocolVersion: "2025-11-25",
+        capabilities: {},
+        clientInfo: { name: "integration", version: "1" },
+    })
+    assert.equal(init.result.serverInfo.name, "imbleau-art")
+    client.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n")
+    const tools = (await rpc("tools/list", {})).result.tools
+    assert.ok(tools.find((t) => t.name === "attach_photo").inputSchema.properties.filename)
+    const png = Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        "base64"
+    )
+    await writeFile(join(folder, "test.png"), png)
+    await symlink(join(folder, "test.png"), join(folder, "link.png"))
+    assert.deepEqual(JSON.parse((await call("list_local_photos", {})).text), ["test.png"])
+    const draft = await call("create_painting", { title: "Test", availability: "available", medium: "Oil" })
+    const { id } = draft
+    assert.equal(draft.visibility, "draft")
+    assert.equal((await http("GET", "/paintings/" + id)).revision, 1)
+    await http("PATCH", "/paintings", { id, revision: 1, visibility: "published" }, 400)
+    for (const filename of ["link.png", "../test.png"]) {
+        const denied = await rpc("tools/call", { name: "attach_photo", arguments: { id, revision: 1, filename } })
+        assert.ok(denied.error)
+    }
+    const photo = await call("attach_photo", { id, revision: 1, filename: "test.png" })
+    assert.equal(photo.revision, 2)
+    const preview = await http("GET", "/paintings/" + id + "/photo")
+    assert.equal(preview.readUInt16BE(), 0xffd8)
+    assert.equal((await call("view_photo", { id })).data, preview.toString("base64"))
+    await http("PUT", "/paintings/" + id + "/photo/2", png)
+    await http("PATCH", "/paintings", { id, revision: 3, visibility: "published" }, 400)
+    const published = await call("edit_painting", { id, revision: 3, price_usd_cents: 40000, visibility: "published" })
+    assert.equal(published.details.medium, "Oil")
+    await http("PATCH", "/paintings", { id, revision: 3, price_usd_cents: 50000 }, 409)
+    assert.equal((await call("get_painting", { id })).details.price_usd_cents, 40000)
+    const sold = await http("PATCH", "/paintings", {
+        id,
+        revision: 4,
+        details: { ...draft.details, availability: "sold" },
+    })
+    assert.equal(sold.details.availability, "sold")
+    assert.equal((await call("edit_painting", { id, revision: 5, visibility: "archived" })).visibility, "archived")
+    assert.ok(Array.isArray(await call("list_paintings", {})))
+    console.log("HTTP, MCP and desktop photo workflow passed")
+} finally {
+    client.kill()
+    api.kill()
+    await rm(folder, { recursive: true, force: true })
+}

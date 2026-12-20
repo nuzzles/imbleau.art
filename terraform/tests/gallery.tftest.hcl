@@ -1,0 +1,21 @@
+mock_provider "aws" {}
+mock_provider "cloudflare" {}
+variables {
+  environment     = "dev"
+  lambda_zip_path = "main.tf"
+}
+
+run "gallery" {
+  command = plan
+  assert {
+    condition = (
+      output.api_url == "https://api-dev.imbleau.art" &&
+      aws_lambda_function.api.runtime == "provided.al2023" &&
+      aws_apigatewayv2_api.api.disable_execute_api_endpoint &&
+      !cloudflare_dns_record.api.proxied &&
+      aws_dsql_cluster.gallery.deletion_protection_enabled &&
+      aws_s3_bucket_public_access_block.photos.block_public_policy
+    )
+    error_message = "The gallery requires its own protected resources and DNS-only routing."
+  }
+}

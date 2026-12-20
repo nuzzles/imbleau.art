@@ -1,0 +1,9 @@
+Your gallery editing key for {origin}
+
+{key}
+
+Keep this private. Anyone with this key can change the gallery. Never paste it in a conversation or forward this message.
+
+If your computer already has the gallery helper installed, open your AI app's private settings for the gallery. Replace SERVICE_API_KEY with the key above and reconnect. Put a JPEG, PNG or WebP photo up to 4 MiB in the gallery folder. Try asking “Show me the photos in my gallery folder and help me make a draft.” Check the title, price and photo before approving publication.
+
+For a new connection, use an MCP app that supports custom headers. Choose Streamable HTTP, enter {origin}/mcp and add a private header named X-API-Key with the key above as its value. Connect and ask “List my paintings.” The desktop helper is optional for uploading photos by filename.

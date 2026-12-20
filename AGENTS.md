@@ -7,3 +7,7 @@ Keep site code there and run commands from the repository root.
 - Use `pnpm dev` for local development and `pnpm check` before review.
 - Verify visual changes from 320×480 upward. Preserve keyboard access and respect reduced motion.
 - Never commit secrets, local environment values, dependencies, or generated build output.
+
+The Rust Lambda, HTTP routes, MCP tools and optional desktop helper live in
+[apps/api](apps/api/README.md). Run the API checks there for backend changes.
+Use a disposable local database and test key. Never contact real mailboxes in tests.
