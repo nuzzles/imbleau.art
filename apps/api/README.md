@@ -89,7 +89,7 @@ cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo check --locked --no-default-features --features aws_lambda
 cargo test --locked -- --include-ignored
 cargo build --locked
-node apps/api/integration.mjs
+node --test scripts/api-integration.test.mjs
 SERVICE_API_KEY="$(openssl rand -hex 24)" cargo run --locked
 ```
 
