@@ -40,3 +40,7 @@ Keep that title when merging.
   Verify layout, overflow, and keyboard access. Embed current mobile (including 320px) and desktop screenshots
   that reviewers can access. Include before and after views for visual fixes and a short recording for motion changes.
 - Resolve feedback, rerun affected checks, and confirm CI and title lint pass on the latest revision before squash merging.
+
+For infrastructure changes, run the [Terraform checks](terraform/README.md#validate-locally).
+Review changes to state keys, DNS, and bucket names before merging. A successful CI run
+on the latest push to `main` triggers a [dev deployment](terraform/README.md#release-a-change).

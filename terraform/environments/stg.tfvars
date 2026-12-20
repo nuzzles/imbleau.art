@@ -1,0 +1,2 @@
+# Staging environment.
+environment = "stg"

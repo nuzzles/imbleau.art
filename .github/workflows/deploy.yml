@@ -1,0 +1,92 @@
+name: Deploy Website
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      ref:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-website-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ steps.terraform.outputs.website_url }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.15.8
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+          mask-aws-account-id: true
+
+      - name: Provision infrastructure
+        id: terraform
+        working-directory: terraform
+        env:
+          TARGET: ${{ inputs.environment }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          terraform init -input=false -reconfigure -lockfile=readonly \
+            -backend-config="backend-configs/$TARGET.hcl"
+          terraform apply -input=false -auto-approve -lock-timeout=5m \
+            -var-file="environments/$TARGET.tfvars"
+          echo "website_url=$(terraform output -raw website_url)" >> "$GITHUB_OUTPUT"
+          echo "BUCKET=$(terraform output -raw bucket_name)" >> "$GITHUB_ENV"
+          echo "DISTRIBUTION=$(terraform output -raw cloudfront_distribution_id)" >> "$GITHUB_ENV"
+          echo "ORIGIN=https://$(terraform output -raw distribution_domain_name)" >> "$GITHUB_ENV"
+
+      - name: Publish assets and upload HTML last
+        working-directory: apps/website/dist
+        run: |
+          aws s3 sync assets "s3://$BUCKET/assets" --only-show-errors \
+            --cache-control 'public, max-age=31536000, immutable'
+          aws s3 sync . "s3://$BUCKET" --delete --only-show-errors \
+            --exclude index.html --exclude 'assets/*' \
+            --cache-control 'public, max-age=0, must-revalidate, s-maxage=86400'
+          aws s3 cp index.html "s3://$BUCKET/index.html" --only-show-errors \
+            --cache-control 'no-cache, no-store, must-revalidate' \
+            --content-type 'text/html; charset=utf-8'
+
+      - name: Invalidate CloudFront
+        run: |
+          id=$(aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION" \
+            --paths '/*' --query 'Invalidation.Id' --output text)
+          aws cloudfront wait invalidation-completed --distribution-id "$DISTRIBUTION" --id "$id"
+
+      - name: Verify deployed HTML and JavaScript
+        working-directory: apps/website/dist
+        run: |
+          for file in index.html assets/*.js; do
+            curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors \
+              "$ORIGIN/${file#index.html}" -o "$RUNNER_TEMP/deployed"
+            cmp "$file" "$RUNNER_TEMP/deployed"
+          done
