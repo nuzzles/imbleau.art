@@ -1,4 +1,8 @@
-mock_provider "aws" {}
+mock_provider "aws" {
+  mock_data "aws_sesv2_email_identity" {
+    defaults = { verified_for_sending_status = true }
+  }
+}
 mock_provider "cloudflare" {}
 variables {
   environment     = "dev"
@@ -18,4 +22,13 @@ run "gallery" {
     )
     error_message = "The gallery requires its own protected resources and DNS-only routing."
   }
+}
+
+run "unverified_mail_domain" {
+  command = plan
+  override_data {
+    target = data.aws_sesv2_email_identity.mail["imbleau.com"]
+    values = { verified_for_sending_status = false }
+  }
+  expect_failures = [data.aws_sesv2_email_identity.mail["imbleau.com"]]
 }

@@ -1,4 +1,7 @@
 mock_provider "aws" {
+  mock_data "aws_sesv2_email_identity" {
+    defaults = { verified_for_sending_status = true }
+  }
   mock_data "aws_caller_identity" {
     defaults = { account_id = "123456789012" }
   }
@@ -14,6 +17,7 @@ run "dev" {
     condition = (
       output.website_url == "https://dev.imbleau.art" &&
       aws_s3_bucket.site.bucket == "imbleau-art-123456789012-dev" &&
+      local.sender == "gallery-dev@${local.zone_name}" &&
       cloudflare_dns_record.site.proxied &&
       !cloudflare_dns_record.certificate_validation.proxied
     )
@@ -29,6 +33,7 @@ run "stg" {
     condition = (
       output.website_url == "https://stg.imbleau.art" &&
       aws_s3_bucket.site.bucket == "imbleau-art-123456789012-stg" &&
+      local.sender == "gallery-stg@${local.zone_name}" &&
       cloudflare_dns_record.site.proxied
     )
     error_message = "Staging needs a separate bucket and proxied hostname."
@@ -43,6 +48,7 @@ run "prod" {
     condition = (
       output.website_url == "https://imbleau.art" &&
       aws_s3_bucket.site.bucket == "imbleau-art-123456789012-prod" &&
+      local.sender == "gallery@${local.zone_name}" &&
       !cloudflare_dns_record.site.proxied &&
       aws_acm_certificate.site.domain_name == "imbleau.art" &&
       contains(aws_cloudfront_distribution.site.aliases, "imbleau.art")
