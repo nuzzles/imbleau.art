@@ -19,7 +19,10 @@ run "dev" {
       aws_s3_bucket.site.bucket == "imbleau-art-123456789012-dev" &&
       local.sender == "gallery-dev@${local.zone_name}" &&
       cloudflare_dns_record.site.proxied &&
-      !cloudflare_dns_record.certificate_validation.proxied
+      !cloudflare_dns_record.certificate_validation.proxied &&
+      contains(aws_cloudfront_distribution.site.aliases, "draft.imbleau.art") &&
+      contains(aws_acm_certificate.site.subject_alternative_names, "draft.imbleau.art") &&
+      !cloudflare_dns_record.draft[0].proxied
     )
     error_message = "Development needs its own bucket, proxied hostname and DNS-only certificate validation."
   }
@@ -31,7 +34,7 @@ run "stg" {
 
   assert {
     condition = (
-      output.website_url == "https://stg.imbleau.art" &&
+      length(cloudflare_dns_record.draft) == 0 && output.website_url == "https://stg.imbleau.art" &&
       aws_s3_bucket.site.bucket == "imbleau-art-123456789012-stg" &&
       local.sender == "gallery-stg@${local.zone_name}" &&
       cloudflare_dns_record.site.proxied
@@ -46,7 +49,7 @@ run "prod" {
 
   assert {
     condition = (
-      output.website_url == "https://imbleau.art" &&
+      length(cloudflare_dns_record.draft) == 0 && output.website_url == "https://imbleau.art" &&
       aws_s3_bucket.site.bucket == "imbleau-art-123456789012-prod" &&
       local.sender == "gallery@${local.zone_name}" &&
       !cloudflare_dns_record.site.proxied &&
@@ -58,6 +61,7 @@ run "prod" {
 }
 
 variables {
+  gallery_inquiry_to      = format("%s@%s", "test", "imbleau.com")
   lambda_zip_path         = "main.tf"
   migration_principal_arn = "arn:aws:iam::123456789012:user/deploy"
 }

@@ -9,11 +9,11 @@ import { setTimeout as sleep } from "node:timers/promises"
 
 const folder = await mkdtemp(join(tmpdir(), "art-test-"))
 const key = randomBytes(32).toString("hex")
-const origin = "http://127.0.0.1:9000"
+const origin = "http://127.0.0.1:19072"
 const binary = resolve(process.env.CARGO_TARGET_DIR ?? "target", "debug/art_api")
 const api = spawn(binary, [], {
     cwd: folder,
-    env: { ...process.env, HOST: "127.0.0.1", PORT: "9000", HTTPS: "false", SERVICE_API_KEY: key },
+    env: { ...process.env, HOST: "127.0.0.1", PORT: "19072", HTTPS: "false", SERVICE_API_KEY: key },
     stdio: ["ignore", "pipe", "pipe"],
 })
 let logs = ""
@@ -23,7 +23,7 @@ for (const stream of [api.stdout, api.stderr]) {
     })
 }
 const client = spawn(process.execPath, ["apps/api/desktop.mjs"], {
-    env: { ART_ENV: "local", ART_FOLDER: folder, SERVICE_API_KEY: key },
+    env: { ART_ENV: "local", ART_LOCAL_PORT: "19072", ART_FOLDER: folder, SERVICE_API_KEY: key },
     stdio: ["pipe", "pipe", "inherit"],
 })
 const lines = createInterface({ input: client.stdout })[Symbol.asyncIterator]()
@@ -56,7 +56,7 @@ async function http(method, path, body, expected = 200, auth = true) {
     if (response.headers.get("content-type") === "image/jpeg") return Buffer.from(await response.arrayBuffer())
     const text = await response.text()
     assert.ok(!text.includes(key))
-    return text && JSON.parse(text)
+    return text && response.headers.get("content-type")?.includes("application/json") ? JSON.parse(text) : text
 }
 
 try {
@@ -79,7 +79,19 @@ try {
     })
     for (const [path, methods] of Object.entries(spec.paths)) {
         for (const op of Object.values(methods)) {
-            if (["/health", "/forgot"].includes(path)) assert.equal(op.security, undefined)
+            if (path.startsWith("/draft") && path !== "/draft/session")
+                assert.deepEqual(op.security, [{ draft_view: [] }])
+            else if (
+                [
+                    "/draft/session",
+                    "/health",
+                    "/forgot",
+                    "/gallery",
+                    "/gallery/inquiries",
+                    "/gallery/{id}/preview",
+                ].includes(path)
+            )
+                assert.equal(op.security, undefined)
             else assert.deepEqual(op.security, [{ service_api_key: [] }])
         }
     }
@@ -116,6 +128,53 @@ try {
     }
     const photo = await call("attach_photo", { id, revision: 1, filename: "test.png" })
     assert.equal(photo.revision, 2)
+    assert.ok(tools.some((t) => t.name === "open_draft_gallery"))
+    const browser = "http://localhost:5173"
+    const link = new URL(await call("open_draft_gallery", { id }))
+    assert.equal(link.origin, browser)
+    const params = new URLSearchParams(link.hash.slice(1))
+    assert.equal(params.get("painting"), id)
+    const token = params.get("access")
+    assert.ok(token && token.length === 32)
+    const exchange = (site) =>
+        fetch(origin + "/draft/session", {
+            method: "POST",
+            headers: { Origin: site, "Content-Type": "application/json" },
+            body: JSON.stringify({ token }),
+        })
+    assert.equal((await exchange("https://example.org")).status, 403)
+    const result = await exchange(browser)
+    assert.equal(result.status, 204)
+    assert.equal(result.headers.get("access-control-allow-origin"), browser)
+    assert.equal(result.headers.get("access-control-allow-credentials"), "true")
+    const raw = result.headers.get("set-cookie")
+    assert.ok(raw.includes("HttpOnly; SameSite=Strict") && raw.includes("Secure"))
+    const cookie = raw.split(";")[0]
+    assert.ok(!cookie.includes(token))
+    assert.equal((await exchange(browser)).status, 401)
+    const view = (path, method = "GET") =>
+        fetch(origin + path, { method, headers: { Origin: browser, Cookie: cookie } })
+    const image = "/draft/" + id + "/preview"
+    for (const path of ["/draft", image]) {
+        assert.equal((await fetch(origin + path, { headers: { Origin: browser } })).status, 401)
+        assert.equal(
+            (await fetch(origin + path, { headers: { Origin: "https://example.org", Cookie: cookie } })).status,
+            403
+        )
+    }
+    for (const path of ["/paintings", "/whoami"]) assert.equal((await view(path)).status, 401)
+    assert.equal((await view("/mcp", "POST")).status, 401)
+    const page = await view("/draft")
+    assert.equal(page.headers.get("cache-control"), "private, no-store")
+    assert.match(page.headers.get("x-robots-tag"), /noindex/)
+    assert.equal((await page.json()).find((p) => p.id === id).visibility, "draft")
+    assert.equal((await view(image)).status, 200)
+    const works = () => http("GET", "/gallery", undefined, 200, false)
+    const publicPhoto = "/gallery/" + id + "/preview"
+    const inquiry = { name: "A visitor", email: "reader@example.org", message: "Test inquiry", painting_id: id }
+    assert.ok(!(await works()).some((p) => p.id === id))
+    await http("GET", publicPhoto, undefined, 404, false)
+    await http("POST", "/gallery/inquiries", inquiry, 404, false)
     const preview = await http("GET", "/paintings/" + id + "/photo")
     assert.equal(preview.readUInt16BE(), 0xffd8)
     assert.equal((await call("view_photo", { id })).data, preview.toString("base64"))
@@ -123,6 +182,14 @@ try {
     await http("PATCH", "/paintings", { id, revision: 3, visibility: "published" }, 400)
     const published = await call("edit_painting", { id, revision: 3, price_usd_cents: 40000, visibility: "published" })
     assert.equal(published.details.medium, "Oil")
+    assert.deepEqual(
+        (await works()).find((p) => p.id === id),
+        { id, details: published.details, visibility: "published" }
+    )
+    assert.deepEqual(await http("GET", publicPhoto, undefined, 200, false), preview)
+    await http("POST", "/gallery/inquiries", inquiry, 202, false)
+    await http("POST", "/gallery/inquiries", { ...inquiry, recipient: "other@example.org" }, 422, false)
+    await http("POST", "/gallery/inquiries", { ...inquiry, email: "invalid" }, 400, false)
     await http("PATCH", "/paintings", { id, revision: 3, price_usd_cents: 50000 }, 409)
     assert.equal((await call("get_painting", { id })).details.price_usd_cents, 40000)
     const sold = await http("PATCH", "/paintings", {
@@ -132,13 +199,30 @@ try {
     })
     assert.equal(sold.details.availability, "sold")
     assert.equal((await call("edit_painting", { id, revision: 5, visibility: "archived" })).visibility, "archived")
+    assert.ok(!(await works()).some((p) => p.id === id))
+    await http("GET", publicPhoto, undefined, 404, false)
+    await http("POST", "/gallery/inquiries", inquiry, 404, false)
+    assert.equal((await view(image)).status, 404)
+    assert.ok(!(await (await view("/draft")).json()).some((p) => p.id === id))
+    assert.equal((await view("/draft/logout", "POST")).status, 204)
+    assert.equal((await view("/draft")).status, 401)
     assert.ok(Array.isArray(await call("list_paintings", {})))
     await http("GET", "/paintings/private-path-marker?query-marker", undefined, 404)
     await sleep(100)
     assert.match(logs, /response_ready_ms/)
     assert.match(logs, /request_id/)
     assert.match(logs, /paintings\/\{id\}/)
-    for (const sensitive of [key, "private-path-marker", "query-marker", "ignored@example.org", id]) {
+    for (const sensitive of [
+        key,
+        token,
+        cookie.split("=")[1],
+        "private-path-marker",
+        "query-marker",
+        "ignored@example.org",
+        inquiry.email,
+        inquiry.message,
+        id,
+    ]) {
         assert.ok(!logs.includes(sensitive), "Private data appeared in request logs")
     }
     console.log("Swagger, logging, HTTP, MCP and desktop photo workflow passed")

@@ -47,10 +47,47 @@ resource "aws_apigatewayv2_route" "api" {
   target    = "integrations/${aws_apigatewayv2_integration.api.id}"
 }
 
+resource "aws_apigatewayv2_route" "inquiry" {
+  api_id    = aws_apigatewayv2_api.api.id
+  route_key = "POST /gallery/inquiries"
+  target    = "integrations/${aws_apigatewayv2_integration.api.id}"
+}
+
+resource "aws_apigatewayv2_route" "preview" {
+  api_id    = aws_apigatewayv2_api.api.id
+  route_key = "GET /gallery/{id}/preview"
+  target    = "integrations/${aws_apigatewayv2_integration.api.id}"
+}
+
+resource "aws_apigatewayv2_route" "draft_preview" {
+  count     = length(local.draft_aliases)
+  api_id    = aws_apigatewayv2_api.api.id
+  route_key = "GET /draft/{id}/preview"
+  target    = "integrations/${aws_apigatewayv2_integration.api.id}"
+}
+
 resource "aws_apigatewayv2_stage" "api" {
   api_id      = aws_apigatewayv2_api.api.id
   name        = "$default"
   auto_deploy = true
+  route_settings {
+    route_key              = aws_apigatewayv2_route.inquiry.route_key
+    throttling_burst_limit = 3
+    throttling_rate_limit  = 0.1
+  }
+  route_settings {
+    route_key              = aws_apigatewayv2_route.preview.route_key
+    throttling_burst_limit = 60
+    throttling_rate_limit  = 30
+  }
+  dynamic "route_settings" {
+    for_each = aws_apigatewayv2_route.draft_preview
+    content {
+      route_key              = route_settings.value.route_key
+      throttling_burst_limit = 60
+      throttling_rate_limit  = 30
+    }
+  }
   default_route_settings {
     throttling_burst_limit = 20
     throttling_rate_limit  = 5

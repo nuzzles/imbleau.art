@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM draft_access WHERE digest = $1 AND expires_at > $2;\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5388fc4eca870305e130c5acb118970298f8fee91735d1bd65e24053c9e66c57"
+}

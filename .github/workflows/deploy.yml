@@ -142,6 +142,7 @@ jobs:
       - name: Plan infrastructure
         working-directory: terraform
         env:
+          TF_VAR_gallery_inquiry_to: ${{ secrets.GALLERY_INQUIRY_TO }}
           TF_VAR_lambda_zip_path: ../artifacts/api/bootstrap.zip
           TF_VAR_migration_principal_arn: ${{ vars.MIGRATION_PRINCIPAL_ARN || steps.initial.outputs.principal }}
           TF_VAR_live_initial_version: ${{ steps.initial.outputs.api_version }}
@@ -235,6 +236,9 @@ jobs:
       - name: Publish assets and upload HTML last
         working-directory: apps/website/dist
         run: |
+          if [ "${{ inputs.environment }}" != prod ]; then
+            printf 'User-agent: *\nDisallow: /\n' > robots.txt
+          fi
           aws s3 sync assets "s3://$BUCKET/assets" --only-show-errors \
             --cache-control 'public, max-age=31536000, immutable'
           aws s3 sync . "s3://$BUCKET" --delete --only-show-errors \
@@ -292,3 +296,12 @@ jobs:
         run: |
           status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$API_URL/whoami")
           test "$status" = 401
+          curl -fsS "$API_URL/gallery" | jq -e 'all(.[]; .visibility == "published" and .details.availability != "private")'
+
+      - name: Verify private preview
+        if: matrix.site == 'website' && inputs.environment == 'dev'
+        run: |
+          draft=https://draft.imbleau.art
+          curl -fsSI --retry 12 --retry-all-errors --retry-delay 5 "$draft/" | grep -i '^x-robots-tag: noindex'
+          curl -fsS "$draft/robots.txt" | grep -Fx 'Disallow: /'
+          test "$(curl -sS -H "Origin: $draft" -o /dev/null -w '%{http_code}' "$API_URL/draft")" = 401

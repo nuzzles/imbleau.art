@@ -40,6 +40,10 @@ fn preview(input: &[u8]) -> Result<Vec<u8>> {
 impl App {
     pub async fn preview_bytes(&self, id: &str) -> Result<Vec<u8>> {
         let photo = self.get(id).await?.photo_id.ok_or(Error::Missing)?;
+        self.read_preview(&photo).await
+    }
+
+    pub(crate) async fn read_preview(&self, photo: &str) -> Result<Vec<u8>> {
         let key = format!("{photo}/preview.jpg");
         if let Some(cloud) = &self.aws {
             let response = cloud

@@ -37,7 +37,7 @@ resource "aws_cloudfront_response_headers_policy" "site" {
 
   security_headers_config {
     content_security_policy {
-      content_security_policy = "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; img-src 'self' data:; object-src 'none'; upgrade-insecure-requests"
+      content_security_policy = "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; connect-src 'self' ${local.api_origin}; img-src 'self' data: ${local.api_origin}; object-src 'none'; upgrade-insecure-requests"
       override                = true
     }
 
@@ -75,7 +75,7 @@ resource "aws_cloudfront_response_headers_policy" "site" {
 
       content {
         header   = "X-Robots-Tag"
-        value    = "noindex, nofollow"
+        value    = "noindex, nofollow, noarchive"
         override = true
       }
     }
@@ -87,7 +87,7 @@ resource "aws_cloudfront_distribution" "site" {
   is_ipv6_enabled     = true
   comment             = "${upper(var.environment)} - imbleau.art"
   default_root_object = "index.html"
-  aliases             = [local.domain_name]
+  aliases             = concat([local.domain_name], local.draft_aliases)
   price_class         = "PriceClass_All"
   wait_for_deployment = true
 
