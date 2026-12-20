@@ -8,3 +8,11 @@ coverage/
 .env.*
 !.env.example
 .DS_Store
+
+# Terraform runtime, state and local plans
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.auto.tfvars*
+terraform.tfvars*
