@@ -37,6 +37,21 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
 
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Install the Lambda build tools
+        run: |
+          rustup target add aarch64-unknown-linux-gnu
+          python -m pip install cargo-lambda==1.9.2 ziglang==0.16.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: art-lambda
+      - name: Build the ARM64 API
+        run: >-
+          cargo lambda build --locked --no-default-features --features aws-lambda
+          --profile aws-lambda --arm64 --output-format zip
+
       - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: 1.15.8
@@ -52,6 +67,7 @@ jobs:
         id: terraform
         working-directory: terraform
         env:
+          TF_VAR_lambda_zip_path: ../target/lambda/art-api/bootstrap.zip
           TARGET: ${{ inputs.environment }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
@@ -63,6 +79,37 @@ jobs:
           echo "BUCKET=$(terraform output -raw bucket_name)" >> "$GITHUB_ENV"
           echo "DISTRIBUTION=$(terraform output -raw cloudfront_distribution_id)" >> "$GITHUB_ENV"
           echo "ORIGIN=https://$(terraform output -raw distribution_domain_name)" >> "$GITHUB_ENV"
+
+      - name: Initialize the gallery schema and application role
+        working-directory: terraform
+        run: |
+          PGHOST=$(terraform output -raw dsql_endpoint)
+          export PGHOST
+          export PGUSER=admin PGDATABASE=postgres PGSSLMODE=verify-full
+          export PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt
+          token=$(aws dsql generate-db-connect-admin-auth-token --hostname "$PGHOST" --expires-in 900)
+          echo "::add-mask::$token"
+          PGPASSWORD="$token" psql -X -v ON_ERROR_STOP=1 \
+            -v api_role_arn="$(terraform output -raw api_role_arn)" \
+            -f ../apps/api/schema.sql -f ../apps/api/grants.sql
+
+      - name: Check API authentication and database access
+        working-directory: terraform
+        run: |
+          api=$(terraform output -raw api_url)
+          curl -fsS --retry 20 --retry-delay 5 --retry-all-errors "$api/health" | jq -e '.status == "ok"'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$api/whoami")" = 401
+          key=$(aws secretsmanager get-secret-value --secret-id "$(terraform output -raw artist_secret_arn)" \
+            --query SecretString --output text)
+          echo "::add-mask::$key"
+          gallery() {
+            printf 'X-API-Key: %s\n' "$key" | curl -fsS --retry 4 --retry-all-errors -H @- "$@"
+          }
+          gallery "$api/whoami" | jq -e '.role == "artist"'
+          gallery "$api/paintings" | jq -e 'type == "array"'
+          gallery "$api/mcp" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
+            | jq -e 'any(.result.tools[]; .name == "attach_photo")'
 
       - name: Publish assets and upload HTML last
         working-directory: apps/website/dist

@@ -50,3 +50,5 @@ run "prod" {
     error_message = "Production must serve the apex directly through CloudFront."
   }
 }
+
+variables { lambda_zip_path = "main.tf" }

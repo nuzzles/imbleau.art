@@ -44,3 +44,5 @@ Keep that title when merging.
 For infrastructure changes, run the [Terraform checks](terraform/README.md#validate-locally).
 Review changes to state keys, DNS, and bucket names before merging. A successful CI run
 on the latest push to `main` triggers a [dev deployment](terraform/README.md#release-a-change).
+
+For API work, also run the [Rust and integration checks](apps/api/README.md#local-validation).

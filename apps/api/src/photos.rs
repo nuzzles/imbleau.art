@@ -1,0 +1,118 @@
+use crate::{
+    App, Error, Result,
+    gallery::{Painting, Selection, Visibility},
+};
+use image::{ImageDecoder, ImageReader};
+use std::io::Cursor;
+use uuid::Uuid;
+
+pub const MAX: usize = 4 * 1024 * 1024;
+const INVALID: Error =
+    Error::Bad("Provide a JPEG, PNG or WebP photo within the size and resolution limits");
+
+// Re-encode the display copy without GPS or other private metadata.
+fn preview(input: &[u8]) -> Result<Vec<u8>> {
+    let mut reader = ImageReader::new(Cursor::new(input))
+        .with_guessed_format()
+        .map_err(|_| INVALID)?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(12000);
+    limits.max_image_height = Some(12000);
+    limits.max_alloc = Some(256 * 1024 * 1024);
+    reader.limits(limits);
+    let mut decoder = reader.into_decoder().map_err(|_| INVALID)?;
+    if decoder.total_bytes() > 200 * 1024 * 1024 {
+        return Err(INVALID);
+    }
+    let orientation = decoder.orientation().map_err(|_| INVALID)?;
+    let mut image = image::DynamicImage::from_decoder(decoder).map_err(|_| INVALID)?;
+    image.apply_orientation(orientation);
+    if image.width() > 1920 || image.height() > 1920 {
+        image = image.thumbnail(1920, 1920);
+    }
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 90)
+        .encode_image(&image.into_rgb8())
+        .map_err(|_| INVALID)?;
+    Ok(out)
+}
+
+impl App {
+    pub async fn preview_bytes(&self, id: &str) -> Result<Vec<u8>> {
+        let photo = self.get(id).await?.photo_id.ok_or(Error::Missing)?;
+        let key = format!("{photo}/preview.jpg");
+        if let Some(cloud) = &self.aws {
+            let response = cloud
+                .s3
+                .get_object()
+                .bucket(&cloud.bucket)
+                .key(key)
+                .send()
+                .await
+                .map_err(|_| Error::Internal)?;
+            Ok(response
+                .body
+                .collect()
+                .await
+                .map_err(|_| Error::Internal)?
+                .to_vec())
+        } else {
+            tokio::fs::read(format!("target/photos/{key}"))
+                .await
+                .map_err(|_| Error::Internal)
+        }
+    }
+
+    pub async fn photo(&self, sel: Selection, bytes: Vec<u8>) -> Result<Painting> {
+        let mut p = self.get(&sel.id).await?;
+        if sel.revision != p.revision {
+            return Err(Error::Conflict);
+        }
+        if p.visibility != Visibility::Draft {
+            return Err(Error::Bad(
+                "Move the painting to draft before changing its photo",
+            ));
+        }
+        if bytes.len() > MAX {
+            return Err(INVALID);
+        }
+        let jpeg = preview(&bytes)?;
+        let photo_id = Uuid::new_v4().to_string();
+        for (suffix, data, mime) in [
+            ("original", bytes, "application/octet-stream"),
+            ("preview.jpg", jpeg, "image/jpeg"),
+        ] {
+            let key = format!("{photo_id}/{suffix}");
+            if let Some(cloud) = &self.aws {
+                cloud
+                    .s3
+                    .put_object()
+                    .bucket(&cloud.bucket)
+                    .key(key)
+                    .body(data.into())
+                    .content_type(mime)
+                    .send()
+                    .await
+                    .map_err(|_| Error::Internal)?;
+            } else {
+                tokio::fs::create_dir_all(format!("target/photos/{photo_id}"))
+                    .await
+                    .map_err(|_| Error::Internal)?;
+                tokio::fs::write(format!("target/photos/{key}"), data)
+                    .await
+                    .map_err(|_| Error::Internal)?;
+            }
+        }
+        p.photo_id = Some(photo_id);
+        self.save(p).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rejects_invalid_images() {
+        assert!(preview(b"bad image").is_err());
+    }
+}
