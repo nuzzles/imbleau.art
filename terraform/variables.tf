@@ -18,3 +18,14 @@ variable "artist_key_version" {
   description = "Increment in the environment's tfvars to rotate the artist key."
   default     = 1
 }
+
+variable "migration_principal_arn" {
+  description = "Deployment principal trusted to assume this environment's migration role."
+  type        = string
+}
+
+variable "live_initial_version" {
+  description = "Version serving traffic before the live alias is first managed."
+  type        = string
+  default     = "1"
+}

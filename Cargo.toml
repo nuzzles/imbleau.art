@@ -1,9 +1,12 @@
 [workspace]
 resolver = "3"
-members = ["apps/api"]
+members = ["apps/api", "crates/art_db"]
 
 [profile.aws_lambda]
 inherits = "release"
 strip = true
 opt-level = "s"
 panic = "abort"
+
+[workspace.dependencies]
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "macros"] }

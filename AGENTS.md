@@ -13,3 +13,8 @@ The Rust Lambda, HTTP routes, MCP tools and optional desktop helper live in
 Use a disposable local database and test key. Never contact real mailboxes in tests.
 
 Use snake_case for Rust crates, binaries, features and Lambda functions. Use kebab-case for TypeScript packages.
+
+Read [database guidance](docs/database-migrations.md) before changing queries or schema.
+Keep SQL in `crates/art_db/sql/`, use checked SQLx file macros and commit generated
+`.sqlx/` metadata with the changes. Never edit applied migrations. Rehearse schema
+changes on the dedicated test DSQL cluster before merging.

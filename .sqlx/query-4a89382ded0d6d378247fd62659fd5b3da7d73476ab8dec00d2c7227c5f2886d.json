@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT artwork FROM paintings WHERE id > $1 ORDER BY id LIMIT 50;\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "artwork",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "paintings",
+            "name": "artwork"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4a89382ded0d6d378247fd62659fd5b3da7d73476ab8dec00d2c7227c5f2886d"
+}

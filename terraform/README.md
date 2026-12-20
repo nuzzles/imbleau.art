@@ -16,6 +16,11 @@ separately. Always pair the same environment in `backend-configs` and `environme
 | stg    | https://stg.imbleau.art | `art-tfstate-stg`  |
 | prod   | https://imbleau.art     | `art-tfstate-prod` |
 
+The independent [test stack](test-infra/) uses `art-tfstate-test` in the same
+bucket. It provisions a disposable DSQL cluster and migration role for the
+[manual rehearsal workflow](../docs/database-migrations.md#test-database-development-workflow).
+Only the test stack supports reset.
+
 ## Release a change
 
 1. Merge the PR. After CI succeeds on the latest push to `main`, **Deploy Website (dev)**
@@ -46,6 +51,9 @@ terraform -chdir=terraform fmt -check -recursive
 terraform -chdir=terraform init -backend=false -input=false -lockfile=readonly
 terraform -chdir=terraform validate
 terraform -chdir=terraform test
+terraform -chdir=terraform/test-infra init -backend=false -input=false -lockfile=readonly
+terraform -chdir=terraform/test-infra validate
+terraform -chdir=terraform/test-infra test
 ```
 
 ## Gallery service
@@ -58,10 +66,24 @@ Promotions ship code and schema only. Artist data stays in its original environm
 DSQL charges for usage and storage. Secrets Manager and stored objects can incur idle costs.
 
 The deployment principal also needs access to Lambda, IAM roles and policies including
-PassRole, API Gateway, CloudWatch Logs, DSQL including DbConnectAdmin, SES identity read access, Secrets
+PassRole, API Gateway, CloudWatch Logs, DSQL management, SES identity read access, Secrets
 Manager and the photo bucket. For manual plans set `TF_VAR_lambda_zip_path` to the
 absolute path of the built `bootstrap.zip`. The [deployment workflow](../.github/workflows/deploy.yml)
 pins Cargo Lambda and Zig and shows the build command.
+
+Set `TF_VAR_migration_principal_arn` to the trusted deployment IAM principal for
+both stacks. Actions uses the caller ARN unless `MIGRATION_PRINCIPAL_ARN` is set.
+The principal must be able to assume the migration role, which holds
+`dsql:DbConnectAdmin` only for its own cluster. The API uses `dsql:DbConnect`.
+
+The workflow builds website and Lambda artifacts in parallel. Terraform publishes
+a numbered candidate. On initial adoption, `TF_VAR_live_initial_version` pins the
+previously deployed version for the new `live` alias. A brand-new function starts
+on version 1. Later deployments leave alias movement to the workflow. It runs
+[SQLx migrations and grants](../docs/database-migrations.md), invokes the candidate
+health endpoint directly, then moves `live`. It checks the gateway, authentication,
+database and MCP before uploading the website. A failed migration leaves the
+existing alias in place. Inspect migration history before retrying.
 
 Terraform generates a random key through an ephemeral password and a write-only
 secret version. Only the ARN reaches the Lambda configuration. To revoke access,

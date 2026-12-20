@@ -46,3 +46,11 @@ Review changes to state keys, DNS, and bucket names before merging. A successful
 on the latest push to `main` triggers a [dev deployment](terraform/README.md#release-a-change).
 
 For API work, also run the [Rust and integration checks](apps/api/README.md#local-validation).
+For database changes, follow [the migration guide](docs/database-migrations.md).
+Rehearse on test DSQL, refresh SQLx metadata and include results and recovery
+steps in the PR. Explain any omitted down migration.
+
+Full CI runs when a PR is ready for review and on pushes to `main`. Drafts
+still run PR title lint. Keep [the CI toggle](.github/ci-enabled) enabled.
+PRs use the base revision's setting. Check both Rust feature sets and the
+ARM64 package before merging.

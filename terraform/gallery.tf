@@ -135,6 +135,7 @@ resource "aws_lambda_function" "api" {
   runtime          = "provided.al2023"
   architectures    = ["arm64"]
   handler          = "bootstrap"
+  publish          = true
   filename         = var.lambda_zip_path
   source_code_hash = filebase64sha256(var.lambda_zip_path)
   memory_size      = 1536
@@ -158,3 +159,14 @@ output "api_url" { value = local.api_origin }
 output "dsql_endpoint" { value = local.dsql_host }
 output "api_role_arn" { value = aws_iam_role.api.arn }
 output "artist_secret_arn" { value = aws_secretsmanager_secret.artist.arn }
+
+# Hold traffic on the last working version through migrations and candidate checks.
+resource "aws_lambda_alias" "live" {
+  name             = "live"
+  function_name    = aws_lambda_function.api.function_name
+  function_version = var.live_initial_version
+  lifecycle { ignore_changes = [function_version] }
+}
+
+output "api_function_name" { value = aws_lambda_function.api.function_name }
+output "api_version" { value = aws_lambda_function.api.version }

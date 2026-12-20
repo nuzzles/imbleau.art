@@ -91,21 +91,15 @@ impl Details {
 
 impl App {
     pub async fn list(&self, page: Page) -> Result<Vec<Painting>> {
-        let mut db = self.db.connect().await?;
-        let rows: Vec<String> =
-            sqlx::query_scalar("SELECT artwork FROM paintings WHERE id > $1 ORDER BY id LIMIT 50")
-                .bind(page.after.unwrap_or_default())
-                .fetch_all(&mut db)
-                .await?;
+        let rows = self
+            .db
+            .list_paintings(&page.after.unwrap_or_default())
+            .await?;
         rows.iter().map(|s| Ok(serde_json::from_str(s)?)).collect()
     }
 
     pub async fn get(&self, id: &str) -> Result<Painting> {
-        let mut db = self.db.connect().await?;
-        let row: Option<String> = sqlx::query_scalar("SELECT artwork FROM paintings WHERE id=$1")
-            .bind(id)
-            .fetch_optional(&mut db)
-            .await?;
+        let row = self.db.get_painting(id).await?;
         Ok(serde_json::from_str(&row.ok_or(Error::Missing)?)?)
     }
 
@@ -118,11 +112,8 @@ impl App {
             details,
             photo_id: None,
         };
-        let mut db = self.db.connect().await?;
-        sqlx::query("INSERT INTO paintings (id,revision,artwork) VALUES ($1,1,$2)")
-            .bind(&p.id)
-            .bind(serde_json::to_string(&p)?)
-            .execute(&mut db)
+        self.db
+            .insert_painting(&p.id, &serde_json::to_string(&p)?)
             .await?;
         Ok(p)
     }
@@ -164,17 +155,12 @@ impl App {
     }
 
     pub async fn save(&self, mut p: Painting) -> Result<Painting> {
-        let mut db = self.db.connect().await?;
         p.revision += 1;
-        let result =
-            sqlx::query("UPDATE paintings SET revision=$1, artwork=$2 WHERE id=$3 AND revision=$4")
-                .bind(p.revision)
-                .bind(serde_json::to_string(&p)?)
-                .bind(&p.id)
-                .bind(p.revision - 1)
-                .execute(&mut db)
-                .await?;
-        if result.rows_affected() != 1 {
+        let updated = self
+            .db
+            .update_painting(&p.id, p.revision, &serde_json::to_string(&p)?)
+            .await?;
+        if !updated {
             return Err(Error::Conflict);
         }
         Ok(p)

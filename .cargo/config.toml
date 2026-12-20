@@ -1,0 +1,3 @@
+[env]
+# Build from committed query metadata unless explicitly preparing against a database.
+SQLX_OFFLINE = "true"
