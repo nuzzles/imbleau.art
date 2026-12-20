@@ -14,6 +14,8 @@ run "gallery" {
   assert {
     condition = (
       output.api_url == "https://api-dev.imbleau.art" &&
+      aws_lambda_function.api.function_name == "imbleau_art_api_dev" &&
+      aws_cloudwatch_log_group.gallery.name == "/aws/lambda/imbleau_art_api_dev" &&
       aws_lambda_function.api.runtime == "provided.al2023" &&
       aws_apigatewayv2_api.api.disable_execute_api_endpoint &&
       !cloudflare_dns_record.api.proxied &&

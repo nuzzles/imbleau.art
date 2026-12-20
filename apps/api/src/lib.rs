@@ -1,0 +1,304 @@
+mod auth;
+pub mod db;
+mod gallery;
+pub mod logging;
+mod mcp;
+mod photos;
+pub mod service;
+
+use axum::http::{HeaderMap, header};
+use axum::response::Redirect;
+use axum::{
+    Json, Router,
+    extract::{DefaultBodyLimit, Path, Query, State},
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    routing::{get, post, put},
+};
+use gallery::{Change, Details, Page, Painting, Selection};
+use serde_json::{Value, json};
+use std::sync::Arc;
+use utoipa::OpenApi;
+use utoipa_swagger_ui::SwaggerUi;
+
+#[derive(OpenApi)]
+#[openapi(
+    info(title = "imbleau.art Gallery API", description = "Manage paintings and photos. Authorize with the artist key for this environment."),
+    paths(health, whoami, auth::forgot, list, read, create, edit, upload, preview, mcp::service),
+    modifiers(&SecurityAddon),
+    tags((name = "Service"), (name = "Paintings"), (name = "Photos"), (name = "MCP"))
+)]
+struct ApiDoc;
+
+struct SecurityAddon;
+
+impl utoipa::Modify for SecurityAddon {
+    fn modify(&self, api: &mut utoipa::openapi::OpenApi) {
+        use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
+        api.components
+            .get_or_insert_with(Default::default)
+            .add_security_scheme(
+                "service_api_key",
+                SecurityScheme::ApiKey(ApiKey::Header(ApiKeyValue::new("X-API-Key"))),
+            );
+    }
+}
+
+type Result<T> = std::result::Result<T, Error>;
+type Shared = Arc<App>;
+
+pub struct App {
+    db: db::Database,
+    aws: Option<Cloud>,
+    key: String,
+    origin: String,
+}
+
+struct Cloud {
+    ses: aws_sdk_sesv2::Client,
+    s3: aws_sdk_s3::Client,
+    bucket: String,
+    sender: String,
+}
+
+pub enum Error {
+    Bad(&'static str),
+    Conflict,
+    Missing,
+    Internal,
+}
+
+impl Error {
+    fn parts(&self) -> (StatusCode, &'static str) {
+        match self {
+            Error::Bad(msg) => (StatusCode::BAD_REQUEST, msg),
+            Error::Missing => (StatusCode::NOT_FOUND, "Painting not found"),
+            Error::Conflict => (
+                StatusCode::CONFLICT,
+                "The painting changed. Read it again before saving.",
+            ),
+            Error::Internal => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Gallery operation failed",
+            ),
+        }
+    }
+}
+
+impl IntoResponse for Error {
+    fn into_response(self) -> Response {
+        let (status, message) = self.parts();
+        (status, Json(json!({"error":message}))).into_response()
+    }
+}
+
+impl From<sqlx::Error> for Error {
+    fn from(e: sqlx::Error) -> Self {
+        if let Some(err) = e.as_database_error() {
+            if matches!(err.code().as_deref(), Some("40001" | "OC000")) {
+                return Error::Conflict;
+            }
+            tracing::error!(sqlstate = ?err.code(), "SQL operation failed");
+        }
+        Error::Internal
+    }
+}
+impl From<anyhow::Error> for Error {
+    fn from(_: anyhow::Error) -> Self {
+        tracing::error!("Database connection failed");
+        Error::Internal
+    }
+}
+impl From<serde_json::Error> for Error {
+    fn from(_: serde_json::Error) -> Self {
+        Error::Internal
+    }
+}
+
+// Browsers land on Swagger. Preserve the original JSON probe for API clients.
+async fn index(headers: HeaderMap) -> Response {
+    let html = headers
+        .get_all(header::ACCEPT)
+        .iter()
+        .filter_map(|h| h.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .any(|mime| mime.split(';').next().unwrap_or_default().trim() == "text/html");
+    let mut response = if html {
+        Redirect::temporary("/swagger-ui/").into_response()
+    } else {
+        health().await.into_response()
+    };
+    response
+        .headers_mut()
+        .insert(header::VARY, header::HeaderValue::from_static("Accept"));
+    response
+}
+
+/// Check service health.
+#[utoipa::path(get, path = "/health", tag = "Service",
+    responses((status = 200, description = "API is online", body = Object, example = json!({"status":"ok"}))))]
+async fn health() -> Json<Value> {
+    Json(json!({"status":"ok"}))
+}
+
+/// Verify the artist key.
+#[utoipa::path(get, path = "/whoami", tag = "Service",
+    security(("service_api_key" = [])),
+
+    responses(
+        (status = 200, description = "Authenticated artist", body = Object, example = json!({"role":"artist"})),
+        (status = 401, description = "Missing or invalid X-API-Key")
+    )
+)]
+async fn whoami() -> Json<Value> {
+    Json(json!({"role":"artist"}))
+}
+
+/// List up to 50 paintings.
+#[utoipa::path(get, path = "/paintings", tag = "Paintings",
+    security(("service_api_key" = [])),
+    params(("after" = Option<String>, Query, description = "Last ID from the previous page")),
+    responses(
+        (status = 200, description = "Catalog page", body = [Painting]),
+        (status = 401, description = "Missing or invalid X-API-Key"),
+        (status = 500, description = "Gallery operation failed")
+    )
+)]
+async fn list(State(app): State<Shared>, Query(page): Query<Page>) -> Result<Json<Vec<Painting>>> {
+    Ok(Json(app.list(page).await?))
+}
+
+/// Read a painting.
+#[utoipa::path(get, path = "/paintings/{id}", tag = "Paintings",
+    security(("service_api_key" = [])),
+    params(("id" = String, Path, description = "Painting ID")),
+    responses(
+        (status = 200, description = "Painting with current revision", body = Painting),
+        (status = 401, description = "Missing or invalid X-API-Key"),
+        (status = 404, description = "Painting or photo not found"),
+        (status = 500, description = "Gallery operation failed")
+    )
+)]
+async fn read(State(app): State<Shared>, Path(id): Path<String>) -> Result<Json<Painting>> {
+    Ok(Json(app.get(&id).await?))
+}
+
+/// Create a private draft.
+#[utoipa::path(post, path = "/paintings", tag = "Paintings",
+    security(("service_api_key" = [])),
+    request_body(content = Details, example = json!({"title":"Morning", "availability":"available"})),
+    responses(
+        (status = 200, description = "Painting with current revision", body = Painting),
+        (status = 401, description = "Missing or invalid X-API-Key"),
+        (status = 400, description = "Invalid input"),
+        (status = 422, description = "Invalid JSON fields"),
+        (status = 500, description = "Gallery operation failed")
+    )
+)]
+async fn create(State(app): State<Shared>, Json(details): Json<Details>) -> Result<Json<Painting>> {
+    Ok(Json(app.create(details).await?))
+}
+
+/// Update details, price or visibility using the latest revision.
+#[utoipa::path(patch, path = "/paintings", tag = "Paintings",
+    security(("service_api_key" = [])),
+    request_body(content = Change, example = json!({"id":"painting-id","revision":1,"price_usd_cents":40000})),
+    responses(
+        (status = 200, description = "Painting with current revision", body = Painting),
+        (status = 401, description = "Missing or invalid X-API-Key"),
+        (status = 400, description = "Invalid input"),
+        (status = 404, description = "Painting or photo not found"),
+        (status = 409, description = "Revision changed. Read the painting again."),
+        (status = 422, description = "Invalid JSON fields"),
+        (status = 500, description = "Gallery operation failed")
+    )
+)]
+async fn edit(State(app): State<Shared>, Json(change): Json<Change>) -> Result<Json<Painting>> {
+    Ok(Json(app.edit(change).await?))
+}
+
+/// View the JPEG preview without original metadata.
+#[utoipa::path(get, path = "/paintings/{id}/photo", tag = "Photos",
+    security(("service_api_key" = [])),
+    params(("id" = String, Path, description = "Painting ID")),
+    responses(
+        (status = 200, description = "JPEG preview", body = [u8], content_type = "image/jpeg"),
+        (status = 401, description = "Missing or invalid X-API-Key"),
+        (status = 404, description = "Painting or photo not found"),
+        (status = 500, description = "Gallery operation failed")
+    )
+)]
+async fn preview(State(app): State<Shared>, Path(id): Path<String>) -> Result<Response> {
+    Ok((
+        [
+            ("content-type", "image/jpeg"),
+            ("cache-control", "private, no-store"),
+        ],
+        app.preview_bytes(&id).await?,
+    )
+        .into_response())
+}
+
+/// Attach a JPEG, PNG or WebP file up to 4 MiB to a draft.
+#[utoipa::path(put, path = "/paintings/{id}/photo/{revision}", tag = "Photos",
+    security(("service_api_key" = [])),
+    params(("id" = String, Path, description = "Draft ID"), ("revision" = i64, Path, description = "Current revision")),
+    request_body(content(("image/jpeg"), ("image/png"), ("image/webp"))),
+    responses(
+        (status = 200, description = "Painting with current revision", body = Painting),
+        (status = 401, description = "Missing or invalid X-API-Key"),
+        (status = 400, description = "Invalid input"),
+        (status = 404, description = "Painting or photo not found"),
+        (status = 409, description = "Revision changed. Read the painting again."),
+        (status = 413, description = "Photo exceeds 4 MiB"),
+        (status = 500, description = "Gallery operation failed")
+    )
+)]
+async fn upload(
+    State(app): State<Shared>,
+    Path(target): Path<Selection>,
+    data: axum::body::Bytes,
+) -> Result<Json<Painting>> {
+    Ok(Json(app.photo(target, data.to_vec()).await?))
+}
+
+pub fn router(app: App) -> anyhow::Result<Router> {
+    anyhow::ensure!(
+        app.key.len() >= 32 && app.key.bytes().all(|c| c.is_ascii_graphic()),
+        "Invalid gallery key configuration"
+    );
+    let app = Arc::new(app);
+    let private = Router::new()
+        .route("/whoami", get(whoami))
+        .route("/paintings", get(list).post(create).patch(edit))
+        .route("/paintings/{id}", get(read))
+        .route("/paintings/{id}/photo", get(preview))
+        .route(
+            "/paintings/{id}/photo/{revision}",
+            put(upload).layer(DefaultBodyLimit::max(photos::MAX)),
+        )
+        .route_service("/mcp", mcp::service(app.clone()))
+        .route_layer(axum::middleware::from_fn_with_state(
+            app.clone(),
+            auth::authenticate,
+        ));
+    Ok(private
+        .route("/", get(index))
+        .route("/health", get(health))
+        .route(
+            "/forgot",
+            post(auth::forgot).layer(DefaultBodyLimit::max(1024)),
+        )
+        .with_state(app)
+        .merge(SwaggerUi::new("/swagger-ui").url("/openapi.json", ApiDoc::openapi()))
+        .route(
+            "/swagger-ui/swagger-initializer.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("swagger_initializer.js"),
+                )
+            }),
+        )
+        .layer(axum::middleware::from_fn(logging::trace_request)))
+}

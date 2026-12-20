@@ -49,8 +49,8 @@ jobs:
           shared-key: art-lambda
       - name: Build the ARM64 API
         run: >-
-          cargo lambda build --locked --no-default-features --features aws-lambda
-          --profile aws-lambda --arm64 --output-format zip
+          cargo lambda build --locked --no-default-features --features aws_lambda
+          --profile aws_lambda --arm64 --output-format zip
 
       - uses: hashicorp/setup-terraform@v4
         with:
@@ -67,7 +67,7 @@ jobs:
         id: terraform
         working-directory: terraform
         env:
-          TF_VAR_lambda_zip_path: ../target/lambda/art-api/bootstrap.zip
+          TF_VAR_lambda_zip_path: ../target/lambda/art_api/bootstrap.zip
           TARGET: ${{ inputs.environment }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
@@ -98,6 +98,10 @@ jobs:
         run: |
           api=$(terraform output -raw api_url)
           curl -fsS --retry 20 --retry-delay 5 --retry-all-errors "$api/health" | jq -e '.status == "ok"'
+          curl -fsSL -H 'Accept: text/html' "$api/" | grep -q 'Swagger UI'
+          curl -fsS "$api/openapi.json" | jq -e '
+            .components.securitySchemes.service_api_key.name == "X-API-Key" and
+            .paths["/mcp"].post.security[0].service_api_key == []'
           test "$(curl -sS -o /dev/null -w '%{http_code}' "$api/whoami")" = 401
           key=$(aws secretsmanager get-secret-value --secret-id "$(terraform output -raw artist_secret_arn)" \
             --query SecretString --output text)

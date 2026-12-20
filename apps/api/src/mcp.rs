@@ -141,6 +141,31 @@ impl ServerHandler for Gallery {
     }
 }
 
+/// Call the stateless gallery MCP server.
+///
+/// Set Accept to both application/json and text/event-stream in your MCP client.
+#[utoipa::path(post, path = "/mcp", tag = "MCP", operation_id = "mcp",
+    security(("service_api_key" = [])),
+    params(("MCP-Protocol-Version" = Option<String>, Header, example = "2025-11-25")),
+    request_body(content = Object, content_type = "application/json", examples(
+        ("list_tools" = (summary = "List tools", value = json!({
+            "jsonrpc":"2.0", "id":1, "method":"tools/list", "params":{}
+        }))),
+        ("list_paintings" = (summary = "List paintings", value = json!({
+            "jsonrpc":"2.0", "id":2, "method":"tools/call",
+            "params":{"name":"list_paintings","arguments":{}}
+        })))
+    )),
+    responses(
+        (status = 200, description = "JSON-RPC response", body = Object),
+        (status = 202, description = "Notification accepted"),
+        (status = 400, description = "Invalid JSON-RPC request or protocol version"),
+        (status = 401, description = "Missing or invalid X-API-Key"),
+        (status = 403, description = "Host or origin is not allowed"),
+        (status = 406, description = "Accept must include application/json and text/event-stream"),
+        (status = 413, description = "Request too large")
+    )
+)]
 pub fn service(app: Shared) -> StreamableHttpService<Gallery, LocalSessionManager> {
     let config = StreamableHttpServerConfig::default()
         .with_legacy_session_mode(false)

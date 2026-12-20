@@ -10,12 +10,18 @@ import { setTimeout as sleep } from "node:timers/promises"
 const folder = await mkdtemp(join(tmpdir(), "art-test-"))
 const key = randomBytes(32).toString("hex")
 const origin = "http://127.0.0.1:9000"
-const binary = resolve(process.env.CARGO_TARGET_DIR ?? "target", "debug/art-api")
+const binary = resolve(process.env.CARGO_TARGET_DIR ?? "target", "debug/art_api")
 const api = spawn(binary, [], {
     cwd: folder,
-    env: { ...process.env, SERVICE_API_KEY: key },
-    stdio: "inherit",
+    env: { ...process.env, HOST: "127.0.0.1", PORT: "9000", HTTPS: "false", SERVICE_API_KEY: key },
+    stdio: ["ignore", "pipe", "pipe"],
 })
+let logs = ""
+for (const stream of [api.stdout, api.stderr]) {
+    stream.on("data", (chunk) => {
+        logs += chunk
+    })
+}
 const client = spawn(process.execPath, ["apps/api/desktop.mjs"], {
     env: { ART_ENV: "local", ART_FOLDER: folder, SERVICE_API_KEY: key },
     stdio: ["pipe", "pipe", "inherit"],
@@ -59,6 +65,26 @@ try {
         if (await fetch(origin + "/").catch(() => false)) break
         await sleep(100)
     }
+    assert.equal((await http("GET", "/", undefined, 200, false)).status, "ok")
+    const docs = await fetch(origin + "/", { headers: { Accept: "text/html" } })
+    assert.equal(docs.url, origin + "/swagger-ui/")
+    assert.match(await docs.text(), /Swagger UI/)
+    const initializer = await fetch(origin + "/swagger-ui/swagger-initializer.js")
+    assert.match(await initializer.text(), /application\/json, text\/event-stream/)
+    const spec = await http("GET", "/openapi.json", undefined, 200, false)
+    assert.deepEqual(spec.components.securitySchemes.service_api_key, {
+        type: "apiKey",
+        in: "header",
+        name: "X-API-Key",
+    })
+    for (const [path, methods] of Object.entries(spec.paths)) {
+        for (const op of Object.values(methods)) {
+            if (["/health", "/forgot"].includes(path)) assert.equal(op.security, undefined)
+            else assert.deepEqual(op.security, [{ service_api_key: [] }])
+        }
+    }
+    assert.ok(spec.paths["/mcp"].post)
+    assert.ok(spec.paths["/paintings/{id}/photo/{revision}"].put.requestBody.content["image/png"])
     assert.equal((await http("GET", "/health", undefined, 200, false)).status, "ok")
     await http("POST", "/forgot", { email: "ignored@example.org" }, 202, false)
     await http("POST", "/mcp", {}, 401, false)
@@ -107,7 +133,15 @@ try {
     assert.equal(sold.details.availability, "sold")
     assert.equal((await call("edit_painting", { id, revision: 5, visibility: "archived" })).visibility, "archived")
     assert.ok(Array.isArray(await call("list_paintings", {})))
-    console.log("HTTP, MCP and desktop photo workflow passed")
+    await http("GET", "/paintings/private-path-marker?query-marker", undefined, 404)
+    await sleep(100)
+    assert.match(logs, /response_ready_ms/)
+    assert.match(logs, /request_id/)
+    assert.match(logs, /paintings\/\{id\}/)
+    for (const sensitive of [key, "private-path-marker", "query-marker", "ignored@example.org", id]) {
+        assert.ok(!logs.includes(sensitive), "Private data appeared in request logs")
+    }
+    console.log("Swagger, logging, HTTP, MCP and desktop photo workflow passed")
 } finally {
     client.kill()
     api.kill()

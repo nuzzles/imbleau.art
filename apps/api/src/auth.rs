@@ -15,7 +15,7 @@ pub async fn authenticate(State(app): State<Shared>, req: Request, next: Next) -
     StatusCode::UNAUTHORIZED.into_response()
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Recovery {
     email: String,
@@ -36,13 +36,22 @@ fn allowed(email: &str) -> bool {
             .all(|v| v.is_ascii_alphanumeric() || b".+-_".contains(&v))
 }
 
+/// Request setup instructions and the gallery key by email.
+///
+/// Only addresses on imbleau.art or imbleau.com qualify. A successful response does not confirm delivery.
+#[utoipa::path(post, path = "/forgot", tag = "Service",
+    request_body = Recovery,
+    responses((status = 202, description = "Request accepted"),
+              (status = 413, description = "Body exceeds 1 KiB"),
+              (status = 422, description = "Invalid request fields"))
+)]
 pub async fn forgot(State(app): State<Shared>, Json(input): Json<Recovery>) -> StatusCode {
     let email = input.email.trim().to_ascii_lowercase();
     if allowed(&email)
         && let Some(cloud) = &app.aws
         && send_setup(&app, cloud, &email).await.is_err()
     {
-        eprintln!("Gallery setup mail failed");
+        tracing::error!("Gallery setup mail failed");
     }
     StatusCode::ACCEPTED
 }
@@ -115,6 +124,7 @@ async fn send_setup(app: &App, cloud: &Cloud, email: &str) -> anyhow::Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
 
     #[test]
     fn only_exact_family_domains() {
@@ -156,12 +166,13 @@ mod tests {
         use axum::body::Body;
         use tower::ServiceExt;
         let key = uuid::Uuid::new_v4().to_string();
-        let router = router(Arc::new(App {
+        let router = router(App {
             db: db::Database::Local(String::new()),
             key: key.clone(),
             origin: "http://127.0.0.1:9000".into(),
             aws: None,
-        }));
+        })
+        .unwrap();
         for path in [
             "/whoami",
             "/paintings",

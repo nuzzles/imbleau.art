@@ -5,6 +5,26 @@ Both use the same artist key and painting operations. The website still shows
 `todo`. Publishing sets catalog visibility for the future website. All catalog
 reads and photo previews currently require the artist key.
 
+## Explore the API
+
+Open [dev Swagger UI](https://api-dev.imbleau.art/swagger-ui/) or the
+[local docs](http://127.0.0.1:9000/swagger-ui/). Browser visits to `/` redirect to
+Swagger. Other clients can continue to check health at `/` or `/health`.
+The UI and [OpenAPI schema](https://api-dev.imbleau.art/openapi.json) are public.
+Choose **Authorize** and enter the raw artist key for the current environment.
+Swagger can make real changes. Keep generated curl commands and screenshots private
+when signed in. Close the tab to clear authorization.
+
+The `art_api` crate defaults to `local`. It loads optional settings from
+`apps/api/.env` without overriding exported variables. Set `HOST` and `PORT` to
+override `127.0.0.1:9000`. Set `HTTPS=true`, `TLS_CERT_PATH` and `TLS_KEY_PATH`
+to serve local HTTPS. The desktop helper uses the default HTTP address for local tests.
+
+The `aws_lambda` build uses Lambda HTTP with API Gateway HTTP API v2.
+CloudWatch receives structured JSON with the invocation ID, method, matched route,
+status and response time. Local logs use a process-local request counter. Keep
+headers, query strings, path values, request bodies and credentials out of logs.
+
 ## Connect a client
 
 | Environment | MCP server                      |
@@ -66,7 +86,7 @@ export DATABASE_URL=postgresql://localhost/art_test
 psql -X "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/api/schema.sql
 cargo fmt --all --check
 cargo clippy --locked --all-targets --all-features -- -D warnings
-cargo check --locked --no-default-features --features aws-lambda
+cargo check --locked --no-default-features --features aws_lambda
 cargo test --locked -- --include-ignored
 cargo build --locked
 node apps/api/integration.mjs
