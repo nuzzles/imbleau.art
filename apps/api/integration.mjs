@@ -54,7 +54,8 @@ async function http(method, path, body, expected = 200, auth = true) {
 }
 
 try {
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 600; i++) {
+        assert.equal(api.exitCode, null, "Local API stopped before it was ready")
         if (await fetch(origin + "/").catch(() => false)) break
         await sleep(100)
     }
