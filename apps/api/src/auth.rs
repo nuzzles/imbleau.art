@@ -57,48 +57,6 @@ pub async fn forgot(State(app): State<Shared>, Json(input): Json<Recovery>) -> S
     StatusCode::ACCEPTED
 }
 
-const ADDRESS_COOLDOWN: i64 = 900;
-
-async fn claim(db: &mut sqlx::PgConnection, email: &str, now: i64) -> anyhow::Result<bool> {
-    // A shared cooldown bounds alias abuse. Both claims commit together.
-    use sqlx::Connection;
-    let mut tx = db.begin().await?;
-    for (name, seconds) in [("global", 30), (email, ADDRESS_COOLDOWN)] {
-        let updated =
-            sqlx::query("UPDATE recovery SET next_send=$2 WHERE mailbox=$1 AND next_send <= $3")
-                .bind(name)
-                .bind(now + seconds)
-                .bind(now)
-                .execute(&mut *tx)
-                .await?;
-        if updated.rows_affected() == 0 {
-            let inserted = sqlx::query(
-                "INSERT INTO recovery (mailbox,next_send) VALUES ($1,$2) ON CONFLICT DO NOTHING",
-            )
-            .bind(name)
-            .bind(now + seconds)
-            .execute(&mut *tx)
-            .await?;
-            if inserted.rows_affected() == 0 {
-                return Ok(false);
-            }
-        }
-    }
-    tx.commit().await?;
-    Ok(true)
-}
-
-// Keep the shared limit, and never shorten a newer reservation.
-async fn release_rejected(db: &mut sqlx::PgConnection, email: &str, now: i64) -> sqlx::Result<()> {
-    sqlx::query("UPDATE recovery SET next_send=$1 WHERE mailbox=$2 AND next_send=$3")
-        .bind(now)
-        .bind(email)
-        .bind(now + ADDRESS_COOLDOWN)
-        .execute(db)
-        .await?;
-    Ok(())
-}
-
 fn setup_message(origin: &str, key: &str) -> anyhow::Result<Message> {
     let message = format!(include_str!("../setup.txt"), origin = origin, key = key);
     Ok(Message::builder()
@@ -122,7 +80,7 @@ async fn send_setup(app: &App, cloud: &Cloud, email: &str) -> anyhow::Result<()>
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs() as i64;
-    if !claim(&mut db, email, now).await? {
+    if !db::recovery::claim(&mut db, email, now).await? {
         tracing::info!("Gallery setup mail rate limited");
         return Ok(());
     }
@@ -146,7 +104,7 @@ async fn send_setup(app: &App, cloud: &Cloud, email: &str) -> anyhow::Result<()>
             );
             // On a timeout the message may already be in flight.
             if status.is_some_and(|code| (400..500).contains(&code)) {
-                release_rejected(&mut db, email, now).await?;
+                db::recovery::release_rejected(&mut db, email, now).await?;
             }
         }
     }
@@ -156,7 +114,6 @@ async fn send_setup(app: &App, cloud: &Cloud, email: &str) -> anyhow::Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::env;
 
     #[test]
     fn setup_mail_declares_utf8() {
@@ -183,28 +140,6 @@ mod tests {
                 assert!(!allowed(&bad));
             }
         }
-    }
-
-    #[tokio::test]
-    #[ignore = "requires a disposable PostgreSQL database"]
-    async fn recovery_cooldowns() -> anyhow::Result<()> {
-        let mut db = db::Database::Local(env::var("DATABASE_URL")?)
-            .connect()
-            .await?;
-        sqlx::query("CREATE TEMP TABLE recovery (LIKE public.recovery INCLUDING ALL)")
-            .execute(&mut db)
-            .await?;
-        assert!(claim(&mut db, "one", 100).await?);
-        assert!(!claim(&mut db, "two", 129).await?);
-        assert!(!claim(&mut db, "one", 130).await?);
-        assert!(claim(&mut db, "two", 130).await?);
-        assert!(claim(&mut db, "one", 1000).await?);
-        release_rejected(&mut db, "one", 1000).await?;
-        assert!(!claim(&mut db, "one", 1029).await?);
-        assert!(claim(&mut db, "one", 1030).await?);
-        release_rejected(&mut db, "one", 1000).await?;
-        assert!(!claim(&mut db, "one", 1060).await?);
-        Ok(())
     }
 
     #[tokio::test]

@@ -43,7 +43,7 @@ name = "art_api"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "aurora-dsql-sqlx-connector",
+ "art_db",
  "aws-config",
  "aws-sdk-s3",
  "aws-sdk-secretsmanager",
@@ -69,6 +69,16 @@ dependencies = [
  "utoipa",
  "utoipa-swagger-ui",
  "uuid",
+]
+
+[[package]]
+name = "art_db"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aurora-dsql-sqlx-connector",
+ "sqlx",
+ "tokio",
 ]
 
 [[package]]

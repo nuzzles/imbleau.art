@@ -1,0 +1,3 @@
+# Controls the checks in .github/workflows/ci.yml on non-draft PRs and pushes to main.
+# true runs those checks. false skips them.
+true

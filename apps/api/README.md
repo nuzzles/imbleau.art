@@ -80,17 +80,23 @@ requires a positive price for publication. Ask the artist before publishing or c
 
 Use a **disposable** PostgreSQL database and an unrelated local key. The integration
 test creates records and uses loopback port 9000. Local mode never sends mail.
+Install [SQLx CLI 0.9.0](../../crates/art_db/README.md) and create the empty
+`art_test` database first. Run these commands from the repository root.
 
 ```sh
 export DATABASE_URL=postgresql://localhost/art_test
-psql -X "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/api/schema.sql
+scripts/migrate-postgres.sh
+SQLX_OFFLINE=false cargo sqlx prepare --check --workspace -- --all-targets --locked
 cargo fmt --all --check
-cargo clippy --locked --all-targets --all-features -- -D warnings
-cargo check --locked --no-default-features --features aws_lambda
-cargo test --locked -- --include-ignored
-cargo build --locked
+for feature in local aws_lambda; do
+  cargo clippy --workspace --locked --all-targets --no-default-features --features "$feature" -- -D warnings
+  cargo build --workspace --locked --no-default-features --features "$feature"
+  cargo test --workspace --locked --no-default-features --features "$feature"
+done
+cargo test --locked -p art_db -- --ignored
+cargo build --locked -p art_api
 node --test scripts/api-integration.test.mjs
-SERVICE_API_KEY="$(openssl rand -hex 24)" cargo run --locked
+SERVICE_API_KEY="$(openssl rand -hex 24)" cargo run --locked -p art_api
 ```
 
 See [deployments](../../terraform/README.md) for email delivery, access and key rotation.

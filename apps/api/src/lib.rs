@@ -1,5 +1,5 @@
 mod auth;
-pub mod db;
+pub use art_db as db;
 mod gallery;
 pub mod logging;
 mod mcp;
@@ -95,7 +95,7 @@ impl IntoResponse for Error {
 impl From<sqlx::Error> for Error {
     fn from(e: sqlx::Error) -> Self {
         if let Some(err) = e.as_database_error() {
-            if matches!(err.code().as_deref(), Some("40001" | "OC000")) {
+            if matches!(err.code().as_deref(), Some("40001" | "OC000" | "OC001")) {
                 return Error::Conflict;
             }
             tracing::error!(sqlstate = ?err.code(), "SQL operation failed");
@@ -104,7 +104,10 @@ impl From<sqlx::Error> for Error {
     }
 }
 impl From<anyhow::Error> for Error {
-    fn from(_: anyhow::Error) -> Self {
+    fn from(error: anyhow::Error) -> Self {
+        if let Ok(sql) = error.downcast::<sqlx::Error>() {
+            return sql.into();
+        }
         tracing::error!("Database connection failed");
         Error::Internal
     }

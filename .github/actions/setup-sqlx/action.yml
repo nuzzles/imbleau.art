@@ -1,0 +1,18 @@
+name: Setup SQLx CLI
+description: Install the PostgreSQL migration CLI used locally and in deployments
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup-toolchain
+      with:
+        cache-shared-key: sqlx-cli-0.9.0
+    - name: Setup PostgreSQL client
+      shell: bash
+      run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+    - name: Install SQLx CLI
+      uses: baptiste0928/cargo-install@v3.5.0
+      with:
+        crate: sqlx-cli
+        version: "=0.9.0"
+        args: --no-default-features
+        features: postgres,rustls

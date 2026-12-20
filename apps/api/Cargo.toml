@@ -15,7 +15,7 @@ aws_lambda = ["dep:lambda_http", "tracing-subscriber/json"]
 
 [dependencies]
 anyhow = "1"
-aurora-dsql-sqlx-connector = "0.2.3"
+art_db = { path = "../../crates/art_db" }
 aws-config = "1"
 aws-sdk-s3 = { version = "1", default-features = false, features = ["default-https-client","rt-tokio","rustls"] }
 aws-sdk-secretsmanager = "1"
@@ -31,7 +31,7 @@ rustls = { version = "0.23", optional = true, default-features = false, features
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio","tls-rustls-aws-lc-rs","postgres"] }
+sqlx.workspace = true
 subtle = "2"
 tokio = { version = "1", features = ["macros","rt-multi-thread","fs"] }
 tower = { version = "0.5", features = ["util"] }

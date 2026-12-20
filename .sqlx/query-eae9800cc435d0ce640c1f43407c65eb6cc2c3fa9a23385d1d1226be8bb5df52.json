@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE paintings SET revision = $1, artwork = $2 WHERE id = $3 AND revision = $4;\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eae9800cc435d0ce640c1f43407c65eb6cc2c3fa9a23385d1d1226be8bb5df52"
+}

@@ -1,0 +1,138 @@
+name: Deploy test infrastructure
+
+on:
+  workflow_dispatch:
+    inputs:
+      reset_database:
+        description: Destroy and recreate the test database
+        type: boolean
+        default: false
+      migrate:
+        description: Run migrations and generate SQLx metadata
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-test-infra
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy test infrastructure
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+          mask-aws-account-id: true
+
+      - name: Setup Terraform
+        uses: ./.github/actions/setup-terraform
+
+      - name: Check test state bucket
+        id: state
+        run: |
+          account_id=$(aws sts get-caller-identity --query Account --output text)
+          state_bucket="imbleau-terraform-state"
+          aws s3api head-bucket --bucket "$state_bucket" --expected-bucket-owner "$account_id"
+          echo "principal=$(aws sts get-caller-identity --query Arn --output text)" >> "$GITHUB_OUTPUT"
+
+      - name: Initialize Terraform
+        run: |
+          terraform -chdir=terraform/test-infra init -input=false -lockfile=readonly -reconfigure \
+            -backend-config=backend-configs/test.hcl
+
+      - name: Destroy test database
+        if: inputs.reset_database
+        env:
+          TF_VAR_migration_principal_arn: ${{ vars.MIGRATION_PRINCIPAL_ARN || steps.state.outputs.principal }}
+        run: |
+          terraform -chdir=terraform/test-infra plan -destroy -input=false -lock-timeout=5m \
+            -target=aws_dsql_cluster.database \
+            -out=destroy-database.tfplan
+          terraform -chdir=terraform/test-infra show -json destroy-database.tfplan | \
+            jq -e '[.resource_changes[]? | select(.change.actions != ["no-op"])] as $changes |
+              all($changes[]; (.address == "aws_dsql_cluster.database" or
+                .address == "aws_iam_role_policy.migrations") and
+                .change.actions == ["delete"]) and
+              (($changes | length) == 0 or
+                any($changes[]; .address == "aws_dsql_cluster.database" and
+                  .change.actions == ["delete"]))'
+          terraform -chdir=terraform/test-infra apply -input=false -lock-timeout=5m \
+            destroy-database.tfplan
+
+      - name: Plan infrastructure
+        env:
+          TF_VAR_migration_principal_arn: ${{ vars.MIGRATION_PRINCIPAL_ARN || steps.state.outputs.principal }}
+        run: |
+          terraform -chdir=terraform/test-infra plan -input=false -lock-timeout=5m -out=deployment.tfplan
+
+      - name: Apply infrastructure
+        run: terraform -chdir=terraform/test-infra apply -input=false -lock-timeout=5m deployment.tfplan
+
+      - name: Show connection details
+        id: database
+        run: |
+          echo "endpoint=$(terraform -chdir=terraform/test-infra output -raw dsql_endpoint)" >> "$GITHUB_OUTPUT"
+          echo "role=$(terraform -chdir=terraform/test-infra output -raw migration_role_arn)" >> "$GITHUB_OUTPUT"
+          echo "- Endpoint: $(terraform -chdir=terraform/test-infra output -raw dsql_endpoint)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Migration role: $(terraform -chdir=terraform/test-infra output -raw migration_role_arn)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Setup SQLx CLI
+        if: inputs.migrate || inputs.reset_database
+        uses: ./.github/actions/setup-sqlx
+
+      - name: Assume schema migration role
+        if: inputs.migrate || inputs.reset_database
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ steps.database.outputs.role }}
+          role-chaining: true
+          role-skip-session-tagging: true
+          aws-region: us-east-1
+          mask-aws-account-id: true
+
+      - name: Migrate test schema
+        if: inputs.migrate || inputs.reset_database
+        env:
+          DSQL_ENDPOINT: ${{ steps.database.outputs.endpoint }}
+        run: scripts/migrate-dsql.sh
+
+      - name: Prepare SQLx metadata
+        if: inputs.migrate || inputs.reset_database
+        run: |
+          docker run --detach --rm --name sqlx-postgres \
+            --env POSTGRES_PASSWORD=postgres \
+            --publish 127.0.0.1:5432:5432 postgres:16.10
+          trap 'docker rm -f sqlx-postgres >/dev/null 2>&1 || true' EXIT
+          for attempt in {1..30}; do
+            if docker exec sqlx-postgres pg_isready -U postgres -d postgres >/dev/null 2>&1; then
+              break
+            fi
+            if [ "$attempt" -eq 30 ]; then
+              docker logs sqlx-postgres
+              exit 1
+            fi
+            sleep 1
+          done
+          export DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          scripts/migrate-postgres.sh
+          SQLX_OFFLINE=false cargo sqlx prepare --workspace -- --all-targets --locked
+
+      - name: Upload SQLx metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: sqlx-metadata
+          path: .sqlx/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 3
