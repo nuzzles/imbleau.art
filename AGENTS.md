@@ -11,3 +11,5 @@ Keep site code there and run commands from the repository root.
 The Rust Lambda, HTTP routes, MCP tools and optional desktop helper live in
 [apps/api](apps/api/README.md). Run the API checks there for backend changes.
 Use a disposable local database and test key. Never contact real mailboxes in tests.
+
+Use snake_case for Rust crates, binaries, features and Lambda functions. Use kebab-case for TypeScript packages.

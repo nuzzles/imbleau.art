@@ -3,7 +3,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Serialize, Deserialize, JsonSchema, Clone, Copy, PartialEq)]
+#[derive(utoipa::ToSchema, Serialize, Deserialize, JsonSchema, Clone, Copy, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Availability {
     Available,
@@ -14,7 +14,7 @@ pub enum Availability {
     Private,
 }
 
-#[derive(Serialize, Deserialize, JsonSchema, Clone, Copy, PartialEq)]
+#[derive(utoipa::ToSchema, Serialize, Deserialize, JsonSchema, Clone, Copy, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Visibility {
     Draft,
@@ -22,7 +22,7 @@ pub enum Visibility {
     Archived,
 }
 
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(utoipa::ToSchema, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Details {
     pub title: String,
@@ -38,7 +38,7 @@ pub struct Details {
     pub gallery_name: Option<String>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(utoipa::ToSchema, Serialize, Deserialize)]
 pub struct Painting {
     pub id: String,
     pub revision: i64,
@@ -47,7 +47,7 @@ pub struct Painting {
     pub photo_id: Option<String>,
 }
 
-#[derive(Deserialize, JsonSchema)]
+#[derive(utoipa::ToSchema, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Change {
     pub id: String,

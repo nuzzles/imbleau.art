@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["apps/api"]
 
-[profile.aws-lambda]
+[profile.aws_lambda]
 inherits = "release"
 strip = true
 opt-level = "s"

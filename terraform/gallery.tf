@@ -1,4 +1,5 @@
 locals {
+  lambda_name  = "imbleau_art_api_${var.environment}"
   api_name     = "imbleau-art-api-${var.environment}"
   api_host     = var.environment == "prod" ? "api.imbleau.art" : "api-${var.environment}.imbleau.art"
   api_origin   = "https://${local.api_host}"
@@ -61,8 +62,20 @@ data "aws_sesv2_email_identity" "mail" {
   }
 }
 
-resource "aws_cloudwatch_log_group" "api" {
+# Retain the previous dev function's history through its original expiry.
+moved {
+  from = aws_cloudwatch_log_group.api
+  to   = aws_cloudwatch_log_group.previous_dev[0]
+}
+
+resource "aws_cloudwatch_log_group" "previous_dev" {
+  count             = var.environment == "dev" ? 1 : 0
   name              = "/aws/lambda/${local.api_name}"
+  retention_in_days = 14
+}
+
+resource "aws_cloudwatch_log_group" "gallery" {
+  name              = "/aws/lambda/${local.lambda_name}"
   retention_in_days = 14
 }
 
@@ -84,7 +97,7 @@ resource "aws_iam_role_policy" "api" {
     Statement = [
       {
         Effect   = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"]
-        Resource = "${aws_cloudwatch_log_group.api.arn}:*"
+        Resource = "${aws_cloudwatch_log_group.gallery.arn}:*"
       },
       {
         Effect = "Allow", Action = "dsql:DbConnect", Resource = aws_dsql_cluster.gallery.arn
@@ -107,7 +120,11 @@ resource "aws_iam_role_policy" "api" {
 }
 
 resource "aws_lambda_function" "api" {
-  function_name    = local.api_name
+  lifecycle {
+    create_before_destroy = true
+  }
+
+  function_name    = local.lambda_name
   role             = aws_iam_role.api.arn
   runtime          = "provided.al2023"
   architectures    = ["arm64"]
