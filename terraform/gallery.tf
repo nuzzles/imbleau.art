@@ -109,7 +109,13 @@ resource "aws_iam_role_policy" "api" {
         Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject"], Resource = "${aws_s3_bucket.photos.arn}/*"
       },
       {
-        Effect = "Allow", Action = "ses:SendEmail", Resource = data.aws_sesv2_email_identity.mail[local.zone_name].arn
+        # Cover domain and mailbox identity ARNs. Conditions restrict both ends of the message.
+        Effect = "Allow"
+        Action = "ses:SendEmail"
+        Resource = flatten([for domain in local.mail_domains : [
+          data.aws_sesv2_email_identity.mail[domain].arn,
+          replace(data.aws_sesv2_email_identity.mail[domain].arn, "identity/", "identity/*@")
+        ]])
         Condition = {
           StringEquals              = { "ses:FromAddress" = local.sender }
           "ForAllValues:StringLike" = { "ses:Recipients" = [for domain in local.mail_domains : "*@${domain}"] }
