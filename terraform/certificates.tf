@@ -1,6 +1,7 @@
 resource "aws_acm_certificate" "site" {
-  domain_name       = local.domain_name
-  validation_method = "DNS"
+  domain_name               = local.domain_name
+  subject_alternative_names = local.draft_aliases
+  validation_method         = "DNS"
 
   lifecycle {
     create_before_destroy = true
@@ -8,7 +9,8 @@ resource "aws_acm_certificate" "site" {
 }
 
 locals {
-  validation = one(aws_acm_certificate.site.domain_validation_options)
+  validation       = one([for record in aws_acm_certificate.site.domain_validation_options : record if record.domain_name == local.domain_name])
+  draft_validation = one([for record in aws_acm_certificate.site.domain_validation_options : record if record.domain_name == local.draft_host])
 }
 
 resource "cloudflare_dns_record" "certificate_validation" {
@@ -21,7 +23,17 @@ resource "cloudflare_dns_record" "certificate_validation" {
   comment = "ACM validation for ${local.domain_name} managed by Terraform"
 }
 
+resource "cloudflare_dns_record" "draft_validation" {
+  count   = length(local.draft_aliases)
+  zone_id = data.cloudflare_zone.site.id
+  name    = trimsuffix(local.draft_validation.resource_record_name, ".")
+  type    = local.draft_validation.resource_record_type
+  content = trimsuffix(local.draft_validation.resource_record_value, ".")
+  ttl     = 60
+  proxied = false
+}
+
 resource "aws_acm_certificate_validation" "site" {
   certificate_arn         = aws_acm_certificate.site.arn
-  validation_record_fqdns = [cloudflare_dns_record.certificate_validation.name]
+  validation_record_fqdns = concat([cloudflare_dns_record.certificate_validation.name], cloudflare_dns_record.draft_validation[*].name)
 }

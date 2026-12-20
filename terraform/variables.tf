@@ -29,3 +29,13 @@ variable "live_initial_version" {
   type        = string
   default     = "1"
 }
+
+variable "gallery_inquiry_to" {
+  description = "Private inquiry destination, supplied by the deployment workflow."
+  type        = string
+  sensitive   = true
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._+-]+@imbleau[.](com|art)$", var.gallery_inquiry_to))
+    error_message = "Use one mailbox on an approved SES domain."
+  }
+}

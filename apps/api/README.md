@@ -1,9 +1,9 @@
 # Gallery API
 
 The Axum Lambda serves the HTTP API and a stateless Streamable HTTP MCP server.
-Both use the same artist key and painting operations. The website still shows
-`todo`. Publishing sets catalog visibility for the future website. All catalog
-reads and photo previews currently require the artist key.
+Both use the same artist key and painting operations. The public website shows only
+published paintings with a display image and non-private availability. The dev
+mirror also shows drafts with photos. Archived work and originals stay private.
 
 ## Explore the API
 
@@ -47,9 +47,37 @@ environment settings.
 - `ART_FOLDER` points to an absolute path containing only photos approved for upload.
   The agent can list and upload files directly in this folder. Keep tool approvals on.
 
+On a Mac, try “I want to publish this JPEG on my desktop.” The assistant can
+create a draft, call `choose_photo` to open the system file picker, and use
+`open_draft_gallery` with the painting ID. Select the JPEG and check the preview.
+Tell the assistant the title, availability and any price, then confirm publication.
+For other platforms, create a Gallery folder on the desktop and set `ART_FOLDER`
+to its absolute path. The helper can only list files in that folder.
+
 Try “Use the new photo in my gallery folder to start a draft. Ask me for the title,
 size, medium and price. Show me the draft before publishing.” The adapter encodes the
 photo locally. Direct HTTP MCP clients must supply the file as base64 themselves.
+
+## Private preview
+
+Configure the desktop helper with the **dev** key once and ask “Open my draft
+gallery.” The helper calls the API-key-protected `open_draft_gallery` tool and
+opens the browser on this computer. An optional `id` opens one painting.
+Direct HTTP MCP clients get the private link instead. Keep it private. Anyone
+with the unused link can read the gallery. Staging and production have no mirror.
+
+The link expires after two minutes. Its fragment is removed before the browser
+exchanges it with `POST /draft/session`. An eight-hour Secure, HttpOnly,
+SameSite=Strict cookie authorizes `GET /draft` and `GET /draft/{id}/preview`.
+The API verifies the draft origin and the session on every read. Only digests
+and expiration times go into DSQL. Sign out to revoke the session. Preview access
+cannot edit paintings or call MCP. No email is involved. The independent
+`/forgot` route remains for initial key setup and recovery.
+
+For local preview use `pnpm dev` at `http://localhost:5173` and the default
+API port 9000. With `ART_ENV=local`, the tool returns a local link. If using a
+different API port, set `PORT` for the API, `ART_LOCAL_PORT` for the helper
+and `VITE_LOCAL_API` for Vite (for example, `http://localhost:19071`).
 
 ## HTTP and MCP
 
@@ -65,6 +93,11 @@ photo locally. Direct HTTP MCP clients must supply the file as base64 themselves
 | PUT /paintings/{id}/photo/{revision} | attach_photo    | Raw JPEG, PNG or WebP up to 4 MiB. MCP uses `image_base64` |
 | GET /paintings/{id}/photo            | view_photo      | Re-encoded JPEG preview without original metadata          |
 
+Public visitors can page through `GET /gallery`, load a JPEG from
+`GET /gallery/{id}/preview` and send `name`, `email`, `message` and an optional
+published `painting_id` to `POST /gallery/inquiries`. SES uses a fixed destination
+and the visitor’s validated address as Reply-To. Local mode sends nothing.
+
 Create with `{"title":"Morning","availability":"available"}`. Details also accept
 `medium`, `dimensions`, `collection`, `description`, `alt_text`, `price_usd_cents` and
 `gallery_name`. Availability is `available`, `on_request`, `reserved`, `sold`, `gallery`
@@ -79,7 +112,7 @@ requires a positive price for publication. Ask the artist before publishing or c
 ## Local validation
 
 Use a **disposable** PostgreSQL database and an unrelated local key. The integration
-test creates records and uses loopback port 9000. Local mode never sends mail.
+test creates records and uses loopback port 19072. Local mode never sends mail.
 Install [SQLx CLI 0.9.0](../../crates/art_db/README.md) and create the empty
 `art_test` database first. Run these commands from the repository root.
 

@@ -1,9 +1,11 @@
 mod auth;
+mod draft;
 pub use art_db as db;
 mod gallery;
 pub mod logging;
 mod mcp;
 mod photos;
+mod public;
 pub mod service;
 
 use axum::http::{HeaderMap, header};
@@ -24,9 +26,9 @@ use utoipa_swagger_ui::SwaggerUi;
 #[derive(OpenApi)]
 #[openapi(
     info(title = "imbleau.art Gallery API", description = "Manage paintings and photos. Authorize with the artist key for this environment."),
-    paths(health, whoami, auth::forgot, list, read, create, edit, upload, preview, mcp::service),
+    paths(health, draft::catalog, draft::image, draft::exchange, draft::logout, public::catalog, public::image, public::inquire, whoami, auth::forgot, list, read, create, edit, upload, preview, mcp::service),
     modifiers(&SecurityAddon),
-    tags((name = "Service"), (name = "Paintings"), (name = "Photos"), (name = "MCP"))
+    tags((name = "Service"), (name = "Drafts", description = "Read-only MCP previews in development"), (name = "Gallery"), (name = "Paintings"), (name = "Photos"), (name = "MCP"))
 )]
 struct ApiDoc;
 
@@ -35,6 +37,12 @@ struct SecurityAddon;
 impl utoipa::Modify for SecurityAddon {
     fn modify(&self, api: &mut utoipa::openapi::OpenApi) {
         use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
+        api.components
+            .get_or_insert_with(Default::default)
+            .add_security_scheme(
+                "draft_view",
+                SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new("__Host-gallery_view"))),
+            );
         api.components
             .get_or_insert_with(Default::default)
             .add_security_scheme(
@@ -59,6 +67,7 @@ struct Cloud {
     s3: aws_sdk_s3::Client,
     bucket: String,
     sender: String,
+    inquiry_to: String,
 }
 
 pub enum Error {
@@ -285,7 +294,29 @@ pub fn router(app: App) -> anyhow::Result<Router> {
             app.clone(),
             auth::authenticate,
         ));
+    use tower_http::cors::CorsLayer;
+    let site = match app.origin.as_str() {
+        "https://api.imbleau.art" => "https://imbleau.art",
+        "https://api-dev.imbleau.art" => "https://dev.imbleau.art",
+        "https://api-stg.imbleau.art" => "https://stg.imbleau.art",
+        _ => "http://localhost:5173",
+    };
+    let gallery = Router::new()
+        .route("/gallery", get(public::catalog))
+        .route("/gallery/{id}/preview", get(public::image))
+        .route(
+            "/gallery/inquiries",
+            post(public::inquire).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .layer(
+            CorsLayer::new()
+                .allow_origin(header::HeaderValue::from_static(site))
+                .allow_methods([axum::http::Method::GET, axum::http::Method::POST])
+                .allow_headers([header::CONTENT_TYPE]),
+        );
     Ok(private
+        .merge(gallery)
+        .merge(draft::routes(&app))
         .route("/", get(index))
         .route("/health", get(health))
         .route(

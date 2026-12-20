@@ -149,6 +149,7 @@ resource "aws_lambda_function" "api" {
       GALLERY_KEY_VERSION = tostring(var.artist_key_version)
       PHOTO_BUCKET        = aws_s3_bucket.photos.bucket
       SENDER              = local.sender
+      GALLERY_INQUIRY_TO  = var.gallery_inquiry_to
     }
   }
 

@@ -112,3 +112,17 @@ The Lambda can send only from its own address on `imbleau.art`, with the local
 part `gallery-dev`, `gallery-stg` or `gallery` for production. SES verification
 does not configure incoming mail. Set up MX records and a working mailbox or
 forwarding alias on the receiving domain before requesting a key.
+
+## Gallery website
+
+Set the repository secret `GALLERY_INQUIRY_TO` to the receiving mailbox. For
+manual plans, supply `TF_VAR_gallery_inquiry_to` privately. It becomes a sensitive
+Terraform variable and Lambda environment setting and is present in encrypted
+state. Keep state, plans and Lambda configuration private. The site never
+receives the address. SES accepts only the existing family domains as recipients.
+
+Dev also serves `draft.imbleau.art` as a DNS-only alias on its distribution.
+The dev certificate covers both names. Dev and staging block crawling with
+`robots.txt` and send noindex headers. The [MCP handoff](../apps/api/README.md#private-preview)
+controls read access to draft data and photos in the API. No draft records are
+packaged in the static site. The mirror always uses the dev database.
