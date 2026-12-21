@@ -10,7 +10,7 @@ resource "cloudflare_dns_record" "site" {
   type    = "CNAME"
   content = aws_cloudfront_distribution.site.domain_name
   ttl     = 1
-  proxied = var.environment != "prod"
+  proxied = false
   comment = "Website for ${local.domain_name} managed by Terraform"
 }
 

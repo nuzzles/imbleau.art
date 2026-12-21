@@ -2,9 +2,8 @@
 
 Each environment has a private, versioned S3 bucket, a CloudFront distribution
 with origin access control, and an ACM certificate in `us-east-1`. Cloudflare
-provides DNS. It proxies dev and staging, so they can use Cloudflare Access.
-Configure Access separately if they need to be private. Production points
-directly to CloudFront. Certificate validation records are always DNS-only.
+provides DNS only. All three public sites point directly to CloudFront.
+Dev and staging discourage indexing but remain publicly accessible.
 
 Terraform uses encrypted state and S3 lockfiles in the existing
 `imbleau-terraform-state` bucket in `us-east-1`. The bucket itself is managed
@@ -39,7 +38,7 @@ and JavaScript against the build through the distribution hostname.
 The workflows use the repository secrets `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
 and `CLOUDFLARE_API_TOKEN`. AWS needs access to the state and lock objects, site
 buckets, CloudFront and ACM. The Cloudflare token needs Zone Read and DNS Edit
-for `imbleau.art`. Use Full (strict) TLS for proxied hostnames.
+for `imbleau.art`.
 
 ## Validate locally
 
@@ -197,35 +196,16 @@ state versions and Lambda releases can outlive a deploy. Check references
 and rollback needs before removing anything. Never expire active works,
 archived works or original photos based only on age.
 
-### Cloudflare cache rule for daily images
+### Verify daily image caching
 
-Cloudflare proxies dev and staging. Its default browser TTL can extend the
-daily JPEG's browser cache lifetime to four hours. Keep CloudFront in charge
-of caching so browsers revalidate the image and the UTC date can roll over.
-Production goes directly to CloudFront.
-
-Manage this rule manually in the Cloudflare dashboard, outside Terraform.
-
-1. Select the `imbleau.art` zone and open **Caching → Cache Rules → Create rule**.
-2. Name the rule **Let CloudFront manage daily artwork on dev and staging**.
-3. Choose **Custom filter expression → Edit expression** and paste the following
-   expression. It matches all sizes and dates, including requests without a query.
-
-    ```text
-    (http.host in {"dev.imbleau.art" "stg.imbleau.art"} and http.request.uri.path eq "/today.jpg")
-    ```
-
-4. Set **Cache eligibility** to **Bypass cache** and **Browser TTL** to
-   **Respect origin TTL**. Deploy the rule.
-
-Run the following twice within a minute. Repeat with `stg.imbleau.art` when
-staging has a published painting. An empty gallery can return 404.
+CloudFront manages caching for `/today.jpg` in every environment.
+Run the following twice within a minute. Repeat with `stg.imbleau.art` or
+`imbleau.art` as needed. An empty gallery can return 404.
 
 ```sh
 curl -sS -D - -o /dev/null 'https://dev.imbleau.art/today.jpg?size=360'
 ```
 
-For a JPEG, expect `CF-Cache-Status: DYNAMIC` or `BYPASS` and
-`Cache-Control: public, max-age=0, s-maxage=60, must-revalidate, stale-if-error=0`.
-The second request can show `X-Cache: Hit from cloudfront` when it reaches
-the same CloudFront location.
+For a JPEG, expect `Cache-Control: public, max-age=0, s-maxage=60, must-revalidate, stale-if-error=0`.
+The browser revalidates each request. The second request can show
+`X-Cache: Hit from cloudfront` when it reaches the same CloudFront location.

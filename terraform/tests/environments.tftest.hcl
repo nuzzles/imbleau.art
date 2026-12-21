@@ -25,13 +25,13 @@ run "dev" {
       output.website_url == "https://dev.imbleau.art" &&
       aws_s3_bucket.site.bucket == "imbleau-art-123456789012-dev" &&
       local.sender == "gallery-dev@${local.zone_name}" &&
-      cloudflare_dns_record.site.proxied &&
+      !cloudflare_dns_record.site.proxied &&
       !cloudflare_dns_record.certificate_validation.proxied &&
       contains(aws_cloudfront_distribution.site.aliases, "admin-dev.imbleau.art") &&
       contains(aws_acm_certificate.site.subject_alternative_names, "admin-dev.imbleau.art") &&
       !cloudflare_dns_record.draft[0].proxied
     )
-    error_message = "Development needs its own bucket, proxied hostname and DNS-only certificate validation."
+    error_message = "Development must use its own bucket and DNS-only records for the website and certificate validation."
   }
 }
 
@@ -48,9 +48,9 @@ run "stg" {
       output.website_url == "https://stg.imbleau.art" &&
       aws_s3_bucket.site.bucket == "imbleau-art-123456789012-stg" &&
       local.sender == "gallery-stg@${local.zone_name}" &&
-      cloudflare_dns_record.site.proxied
+      !cloudflare_dns_record.site.proxied
     )
-    error_message = "Staging needs a separate bucket and proxied hostname."
+    error_message = "Staging must use its own bucket and serve the website directly through CloudFront."
   }
 }
 
