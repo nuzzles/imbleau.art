@@ -19,7 +19,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post, put},
 };
-use gallery::{Change, Details, Page, Painting, Selection};
+use gallery::{Change, Details, NewPainting, Page, Painting, Selection};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use utoipa::OpenApi;
@@ -29,7 +29,7 @@ use utoipa_swagger_ui::SwaggerUi;
 #[openapi(
     info(title = "imbleau.art Gallery API", description = "Browse published works and send inquiries without a key. Use the artist key to manage paintings and photos. Gallery administration requires a browser session issued through email or MCP."),
     components(schemas(daily::DailySize)),
-    paths(health, daily::daily_art, daily::daily_image, draft::setup_guide, draft::email_setup, profile::public_profile, profile::public_portrait, profile::admin_profile, profile::admin_portrait, profile::save_profile, profile::decide_profile, draft::save_painting, draft::change_status, draft::signed_in, draft::catalog, draft::sign_in, draft::image, draft::exchange, draft::logout, public::catalog, public::work, public::image, public::inquire, whoami, auth::forgot, list, read, create, edit, upload, preview, mcp::service),
+    paths(health, daily::daily_art, daily::daily_image, draft::setup_guide, draft::email_setup, profile::public_profile, profile::public_portrait, profile::admin_profile, profile::admin_portrait, profile::save_profile, profile::decide_profile, draft::add_painting, draft::save_painting, draft::change_status, draft::signed_in, draft::catalog, draft::sign_in, draft::image, draft::exchange, draft::logout, public::catalog, public::work, public::image, public::inquire, whoami, auth::forgot, list, read, create, edit, upload, preview, mcp::service),
     modifiers(&SecurityAddon),
     tags((name = "Service"), (name = "Drafts", description = "Gallery administration through email or MCP"), (name = "Gallery"), (name = "Paintings"), (name = "Photos"), (name = "MCP"))
 )]
@@ -212,7 +212,7 @@ async fn read(State(app): State<Shared>, Path(id): Path<String>) -> Result<Json<
 /// Create a private draft.
 #[utoipa::path(post, path = "/paintings", tag = "Paintings",
     security(("service_api_key" = [])),
-    request_body(content = Details, example = json!({"title":"Morning", "availability":"available"})),
+    request_body(content = NewPainting, example = json!({"title":"Morning", "painted_on":"2024-05-12", "availability":"available"})),
     responses(
         (status = 200, description = "Painting with current revision", body = Painting),
         (status = 401, description = "Missing or invalid X-API-Key"),
@@ -221,8 +221,11 @@ async fn read(State(app): State<Shared>, Path(id): Path<String>) -> Result<Json<
         (status = 500, description = "Gallery operation failed")
     )
 )]
-async fn create(State(app): State<Shared>, Json(details): Json<Details>) -> Result<Json<Painting>> {
-    Ok(Json(app.create(details).await?))
+async fn create(
+    State(app): State<Shared>,
+    Json(details): Json<NewPainting>,
+) -> Result<Json<Painting>> {
+    Ok(Json(app.create(details, None).await?))
 }
 
 /// Update details, price or visibility using the latest revision.

@@ -118,6 +118,10 @@ The private `/mcp` page explains Codex Desktop setup and offers to send the key 
 email to an eligible mailbox. Both this page and `/forgot` send the key and a link
 to the same environment’s private guide.
 
+Choose **Add painting** to save a new private draft with a title, the date
+painted and an optional photo. The gallery lists paintings newest first by
+creation year. Undated imports remain editable until the artist supplies dates.
+
 Open a painting and choose **Edit painting** to update the details, price in
 US dollars, availability or visibility. Confirm changes to the public gallery.
 To replace a photo, save the painting as a draft first. Upload a photo, save the
@@ -142,6 +146,7 @@ and `VITE_LOCAL_API` for Vite (for example, `http://localhost:19071`).
 | GET / or /health                     |                 | Public liveness                                            |
 | POST /draft/sign-in                  |                 | Request an admin link from the matching host               |
 | GET /draft                           |                 | All works with revisions, including deleted works          |
+| POST /draft/paintings                |                 | Create a dated draft with an optional photo                |
 | POST /draft/painting                 |                 | Edit details, visibility and a draft photo by revision     |
 | POST /draft/status                   | change_status   | Sell, undo a sale, delete or restore                       |
 | GET /draft/profile                   | get_profile     | Current preview and revision                               |
@@ -172,7 +177,9 @@ archived works. Only authenticated clients see revisions and only artist key hol
 Regenerate the [website bindings](../../CONTRIBUTING.md#website-api-bindings)
 when changing the API contract.
 
-Create with `{"title":"Morning","availability":"available"}`. Details also accept
+Create with `{"title":"Morning","painted_on":"2024-05-12","availability":"available"}`.
+Ask the artist for the date painted (`YYYY-MM-DD`). Omitted or null dates on
+edits preserve the existing date. Details also accept
 `medium`, `dimensions`, `collection`, `description`, `alt_text`, `price_usd_cents` and
 `gallery_name`. Availability is `available`, `on_request`, `reserved`, `sold`, `gallery`
 or `private`. Upload a photo while the painting is a draft. Originals stay private.

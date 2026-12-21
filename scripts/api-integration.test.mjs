@@ -132,7 +132,14 @@ try {
     await writeFile(join(folder, "test.png"), png)
     await symlink(join(folder, "test.png"), join(folder, "link.png"))
     assert.deepEqual(JSON.parse((await call("list_local_photos", {})).text), ["test.png"])
-    const draft = await call("create_painting", { title: "Test", availability: "available", medium: "Oil" })
+    const createSchema = tools.find((t) => t.name === "create_painting").inputSchema
+    assert.ok(createSchema.required.includes("painted_on"))
+    assert.ok(createSchema.required.includes("title"))
+    const info = { title: "Test", availability: "available", medium: "Oil" }
+    await http("POST", "/paintings", info, 422)
+    await http("POST", "/paintings", { ...info, painted_on: "2023-02-29" }, 400)
+    const draft = await call("create_painting", { ...info, painted_on: "2024-02-29" })
+    assert.equal(draft.details.painted_on, "2024-02-29")
     const { id } = draft
     assert.equal(draft.visibility, "draft")
     assert.equal((await http("GET", "/paintings/" + id)).revision, 1)
@@ -316,7 +323,11 @@ try {
     for (const size of [360, 720, 1200]) {
         assert.deepEqual(await daily("/today.jpg" + chosen + "&size=" + size), preview)
     }
-    const later = await http("POST", "/paintings", { title: "Later", availability: "on_request" })
+    const later = await http("POST", "/paintings", {
+        title: "Later",
+        painted_on: "2025-01-01",
+        availability: "on_request",
+    })
     await http("PUT", "/paintings/" + later.id + "/photo/1", png)
     await http("PATCH", "/paintings", { id: later.id, revision: 2, visibility: "published" })
     assert.equal((await daily("/today.json" + chosen)).id, id)
@@ -355,12 +366,31 @@ try {
     assert.equal(sale.details.availability, "sold")
     assert.equal(sale.visibility, "draft")
     assert.deepEqual((await status(sale.revision, "undo_sale")).details, unsold.details)
+    const newPath = "/draft/paintings"
+    const newDraft = { details: draft.details, image_base64: edit.image_base64 }
+    await update(newPath, newDraft, 403, "https://example.org")
+    await update(newPath, { details: info }, 422)
+    await update(newPath, { ...newDraft, visibility: "published" }, 422)
+    await update(newPath, { ...newDraft, image_base64: "bad" }, 400)
+    const added = await update(newPath, newDraft)
+    assert.equal(added.visibility, "draft")
+    assert.equal(added.has_photo, true)
+    assert.equal(added.details.painted_on, "2024-02-29")
+    await http("GET", "/gallery/" + added.id, undefined, 404, false)
+    const kept = await http("PATCH", "/paintings", { id: added.id, revision: 1, details: info })
+    assert.equal(kept.details.painted_on, "2024-02-29")
     const paintingPath = "/draft/painting"
     const manual = {
         id,
         revision: sale.revision + 1,
         visibility: "draft",
-        details: { ...unsold.details, title: "Morning light", availability: "available", price_usd_cents: 15250 },
+        details: {
+            ...unsold.details,
+            title: "Morning light",
+            painted_on: "2021-06-13",
+            availability: "available",
+            price_usd_cents: 15250,
+        },
         image_base64: edit.image_base64,
     }
     await update(paintingPath, manual, 403, "https://example.org")
@@ -386,6 +416,7 @@ try {
     assert.equal((await view("/draft")).status, 401)
     assert.equal(await (await view("/draft/session")).json(), false)
     await status(deleted.revision, "restore", 401)
+    await update(newPath, newDraft, 401)
     await update(paintingPath, manual, 401)
     await update("/draft/profile", edit, 401)
     await update("/draft/setup", { email: "visitor@example.org" }, 401)

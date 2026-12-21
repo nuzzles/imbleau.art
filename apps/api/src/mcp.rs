@@ -1,6 +1,6 @@
 use crate::gallery::{Page, StatusChange};
 use crate::profile::{ProfileDecision, ProfileEdit};
-use crate::{Change, Details, Error, Painting, Selection, Shared, photos};
+use crate::{Change, Error, NewPainting, Painting, Selection, Shared, photos};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use rmcp::{
     ErrorData, ServerHandler,
@@ -147,19 +147,19 @@ impl Gallery {
     }
 
     #[tool(
-        description = "Create a private draft from details supplied by the artist. Do not guess price, medium, or dimensions.",
+        description = "Create a private draft from details supplied by the artist. Ask for the date painted (YYYY-MM-DD) if missing. Never guess dates, prices, medium or dimensions.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
             open_world_hint = false
         )
     )]
-    async fn create_painting(&self, Parameters(details): Parameters<Details>) -> Reply {
-        reply(self.app.create(details).await)
+    async fn create_painting(&self, Parameters(details): Parameters<NewPainting>) -> Reply {
+        reply(self.app.create(details, None).await)
     }
 
     #[tool(
-        description = "Update a painting. Use price_usd_cents alone for a price change. Use change_status to mark sold or delete. Use details for reserved status, title, description or collection. Copy all unchanged details. Change visibility to published, draft or archived only when the artist requests it. Check the revision first.",
+        description = "Update a painting. Use price_usd_cents alone for a price change. Use change_status to mark sold or delete. Use details for reserved status, title, description or date painted. Copy all unchanged details. Change visibility to published, draft or archived only when the artist requests it. Check the revision first.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,

@@ -4,6 +4,7 @@ import {
     ArrowRight,
     Globe,
     Pencil,
+    Plus,
     LockKeyhole,
     X,
     Trash2,
@@ -11,7 +12,17 @@ import {
     RotateCcw,
     CircleCheck,
 } from "lucide-react"
-import { description, failure, paintingSources, highlights, label, status, type Gallery, type Work } from "../gallery"
+import {
+    archive,
+    description,
+    failure,
+    paintingSources,
+    highlights,
+    label,
+    status,
+    type Gallery,
+    type Work,
+} from "../gallery"
 import { observeThumbnail } from "../thumbnails"
 import { Inquiry } from "./Inquiry"
 import { PaintingEditor } from "./PaintingEditor"
@@ -196,7 +207,7 @@ function Manage({
     )
 }
 
-type Overlay = { kind: "view" | "contact" | "edit"; work: Work }
+type Overlay = { kind: "view" | "contact"; work: Work } | { kind: "edit"; work?: Work }
 function Modal({
     overlay,
     site,
@@ -219,9 +230,9 @@ function Modal({
         dialog.showModal()
         return () => dialog.close()
     }, [])
-    const { work } = overlay
-    const caption = description(work)
-    const index = works.indexOf(work)
+    const { kind, work } = overlay
+    const caption = work && description(work)
+    const index = work ? works.indexOf(work) : -1
     function move(delta: number) {
         change({ kind: "view", work: works[(index + delta + works.length) % works.length] })
     }
@@ -229,55 +240,59 @@ function Modal({
         <dialog
             ref={ref}
             aria-labelledby="dialog-title"
-            className={overlay.kind}
+            className={kind}
             onCancel={(e) => {
                 if (saving) e.preventDefault()
                 else close()
             }}
             onClick={(e) => {
-                if (!saving && overlay.kind !== "edit" && e.target === e.currentTarget) close()
+                if (!saving && kind !== "edit" && e.target === e.currentTarget) close()
             }}
             onKeyDown={(e) => {
-                if (overlay.kind === "view" && ["ArrowRight", "ArrowLeft"].includes(e.key))
+                if (kind === "view" && ["ArrowRight", "ArrowLeft"].includes(e.key))
                     move(e.key === "ArrowRight" ? 1 : -1)
             }}
         >
             <button className="close" aria-label="Close" disabled={saving} onClick={close}>
                 <X />
             </button>
-            {overlay.kind === "view" ? (
+            {kind === "view" ? (
                 <>
                     <div className="view-actions">
                         <Arrows index={index} count={works.length} move={move} />
-                        {!site.draft && (
-                            <Share
-                                key={overlay.work.id}
-                                url={"/painting/" + overlay.work.id}
-                                title={overlay.work.details.title}
-                            />
-                        )}
+                        {!site.draft && <Share key={work.id} url={"/painting/" + work.id} title={work.details.title} />}
                     </div>
                     <div className="viewer" key={work.id}>
                         <div className="canvas" aria-live="polite">
-                            {site.draft && <Badge work={overlay.work} />}
-                            <Painting work={overlay.work} site={site} />
+                            {site.draft && <Badge work={work} />}
+                            <Painting work={work} site={site} />
                         </div>
                         <div className="details">
                             <div aria-live="polite">
-                                <h2 id="dialog-title">{overlay.work.details.title}</h2>
-                                <p>{label(overlay.work)}</p>
+                                <h2 id="dialog-title">{work.details.title}</h2>
+                                {work.details.painted_on && (
+                                    <p>
+                                        <time dateTime={work.details.painted_on}>
+                                            {new Date(work.details.painted_on).toLocaleDateString("en-US", {
+                                                dateStyle: "long",
+                                                timeZone: "UTC",
+                                            })}
+                                        </time>
+                                    </p>
+                                )}
+                                {label(work) && <p>{label(work)}</p>}
                                 {caption && <p>{caption}</p>}
-                                <strong>{status(overlay.work)}</strong>
+                                <strong>{status(work)}</strong>
                             </div>
-                            {site.draft && overlay.work.revision && (
+                            {site.draft && work.revision && (
                                 <Manage
                                     edit={() => change({ kind: "edit", work })}
-                                    work={overlay.work}
+                                    work={work}
                                     site={site}
                                     updated={updated}
                                 />
                             )}
-                            {!site.draft && !["sold", "private"].includes(overlay.work.details.availability) && (
+                            {!site.draft && !["sold", "private"].includes(work.details.availability) && (
                                 <button className="solid" onClick={() => change({ kind: "contact", work })}>
                                     Inquire about this work
                                 </button>
@@ -285,14 +300,14 @@ function Modal({
                         </div>
                     </div>
                 </>
-            ) : overlay.kind === "edit" && site.draft ? (
+            ) : kind === "edit" ? (
                 <PaintingEditor
                     work={work}
                     site={site}
                     busy={saving}
                     setBusy={setSaving}
                     updated={updated}
-                    cancel={() => change({ kind: "view", work })}
+                    cancel={() => (work ? change({ kind: "view", work }) : close())}
                 />
             ) : (
                 <Inquiry site={site} work={work} />
@@ -334,7 +349,8 @@ export function Portfolio({
     contact?: boolean
 }) {
     useLayoutEffect(() => {
-        if (location.hash === "#gallery") document.getElementById("gallery")?.scrollIntoView()
+        if (/^#(gallery|year-(\d{4}|undated))$/.test(location.hash))
+            document.getElementById(location.hash.slice(1))?.scrollIntoView()
     }, [])
     const suffix = site.localPreview ? "?draft" : ""
     const home = "/" + suffix
@@ -345,7 +361,7 @@ export function Portfolio({
     const [visibility, setVisibility] = useState<VisibilityFilter>(
         first?.visibility === "archived" ? "archived" : "all"
     )
-    const visible = works.filter((w) => matches(w, visibility))
+    const { ordered: visible, years } = archive(works.filter((w) => matches(w, visibility)))
     const [overlay, setOverlay] = useState<Overlay | null>(first ? { kind: "view", work: first } : null)
     // Deep links need only the selected image until the visitor opens the gallery.
     const [deferGallery, setDeferGallery] = useState(Boolean(first && !site.draft))
@@ -361,16 +377,9 @@ export function Portfolio({
         }
     }, [active, first, initial, site.draft, about, daily])
     const [slide, setSlide] = useState(0)
-    const [filter, setFilter] = useState<string | null>(null)
     const [logoutFailed, setLogoutFailed] = useState(false)
     const featured = highlights(visible.filter((w) => w.has_photo !== false))
     const hero = featured[slide] || featured[0]
-    const collections = [
-        ...new Set(visible.flatMap((w) => (w.details.collection ? [w.details.collection] : []))),
-    ].sort()
-    const shown = visible
-        .filter((w) => !filter || w.details.collection === filter)
-        .sort((a, b) => a.details.title.localeCompare(b.details.title))
     const view = (work: Work) => setOverlay({ kind: "view", work })
     const signOut = async () => {
         try {
@@ -403,7 +412,6 @@ export function Portfolio({
                                             setNotice("")
                                             setVisibility(value)
                                             setSlide(0)
-                                            setFilter(null)
                                         }}
                                     >
                                         {name} {count}
@@ -413,6 +421,12 @@ export function Portfolio({
                         </div>
                     )}
                     <div>
+                        {!about && !guide && (
+                            <button onClick={() => setOverlay({ kind: "edit" })}>
+                                <Plus size={17} />
+                                Add painting
+                            </button>
+                        )}
                         <a aria-current={guide ? "page" : undefined} href={"/mcp" + suffix}>
                             MCP setup
                         </a>
@@ -506,38 +520,35 @@ export function Portfolio({
                             />
                         </section>
                     )}
-                    {(visible.length > 1 || (site.draft && visible.length > 0)) && (
-                        <section id="gallery" className="works">
-                            <div className="heading">
-                                <h2>
-                                    Paintings <span className="total">{shown.length}</span>
-                                </h2>
-                                {collections.length > 0 && (
-                                    <div className="filters" role="group" aria-label="Collections">
-                                        {[null, ...collections].map((c) => (
-                                            <button
-                                                key={c ?? ""}
-                                                aria-pressed={filter === c}
-                                                onClick={() => setFilter(c)}
-                                            >
-                                                {c || "All works"}
-                                            </button>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                            <div className="grid">
-                                {shown.map((work) => (
-                                    <button key={work.id} onClick={() => view(work)}>
-                                        {site.draft && <Badge work={work} />}
-                                        <Painting key={work.revision} work={work} site={site} lazy />
-                                        <span className="title">{work.details.title}</span>
-                                        {label(work) && <span className="sub">{label(work)}</span>}
-                                        <span className="price">{status(work)}</span>
-                                    </button>
-                                ))}
-                            </div>
-                            {!shown.length && <p>No paintings in this collection.</p>}
+                    {visible.length > 0 && (
+                        <section id="gallery" className="works" aria-labelledby="paintings-title">
+                            <h2 id="paintings-title">
+                                Paintings <span className="total">{visible.length}</span>
+                            </h2>
+                            {Array.from(years, ([year, group]) => {
+                                const id = "year-" + year.toLowerCase()
+                                return (
+                                    <section className="year" key={year} id={id} aria-labelledby={id + "-title"}>
+                                        <h3 id={id + "-title"}>
+                                            <a href={"#" + id}>{year}</a>
+                                            <span>
+                                                {group.length} {group.length === 1 ? "painting" : "paintings"}
+                                            </span>
+                                        </h3>
+                                        <div className="grid">
+                                            {group.map((work) => (
+                                                <button key={work.id} onClick={() => view(work)}>
+                                                    {site.draft && <Badge work={work} />}
+                                                    <Painting key={work.revision} work={work} site={site} lazy />
+                                                    <span className="title">{work.details.title}</span>
+                                                    {label(work) && <span className="sub">{label(work)}</span>}
+                                                    <span className="price">{status(work)}</span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </section>
+                                )
+                            })}
                         </section>
                     )}
                     {!visible.length && (
@@ -545,7 +556,7 @@ export function Portfolio({
                             <h2>{site.draft ? "No paintings here" : "The gallery is opening soon"}</h2>
                             <p>
                                 {site.draft
-                                    ? "Choose a different filter or add a painting with Codex."
+                                    ? "Choose a different filter or select Add painting above."
                                     : "For questions about a painting, please get in touch with RoseLynn."}
                             </p>
                             {!site.draft && (
@@ -563,14 +574,18 @@ export function Portfolio({
                     key={overlay.kind}
                     site={site}
                     overlay={overlay}
-                    works={overlay.kind === "view" && shown.includes(overlay.work) ? shown : visible}
+                    works={visible}
                     updated={(updated) => {
-                        setWorks(works.map((w) => (w.id === updated.id ? updated : w)))
+                        setWorks(
+                            overlay.work ? works.map((w) => (w.id === updated.id ? updated : w)) : [...works, updated]
+                        )
                         if (overlay.kind === "edit") {
-                            if (!matches(updated, visibility)) setVisibility("all")
-                            if (filter !== updated.details.collection) setFilter(null)
+                            if (!matches(updated, visibility)) {
+                                setVisibility("all")
+                                setSlide(0)
+                            }
                             setOverlay({ kind: "view", work: updated })
-                            setNotice(updated.details.title + " — Changes saved")
+                            setNotice(updated.details.title + (overlay.work ? " — Changes saved" : " — Draft created"))
                             return
                         }
                         setNotice(
@@ -585,7 +600,6 @@ export function Portfolio({
                         setOverlay(null)
                         if (!matches(updated, visibility)) {
                             setVisibility("all")
-                            setFilter(null)
                             setSlide(0)
                             requestAnimationFrame(() =>
                                 document.querySelector<HTMLButtonElement>(".visibility button")?.focus()

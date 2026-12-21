@@ -1,6 +1,6 @@
 use crate::{
     Error, Page, Result, Shared, auth,
-    gallery::{PaintingEdit, StatusChange},
+    gallery::{NewDraft, PaintingEdit, StatusChange},
     profile, public,
 };
 use axum::{
@@ -216,6 +216,19 @@ async fn email_setup(
     auth::deliver(&app, &email, auth::Mail::Setup).await
 }
 
+/// Create a private draft with an optional photo.
+#[utoipa::path(post,path="/draft/paintings",operation_id="add_painting",tag="Drafts",security(("draft_view"=[])),request_body=NewDraft,
+    responses((status=200,body=public::Work,description="New draft"),
+        (status=400,description="Invalid painting or photo"),(status=401,description="Sign in required"),
+        (status=422,description="Missing or invalid fields")))]
+async fn add_painting(
+    State(app): State<Shared>,
+    Json(draft): Json<NewDraft>,
+) -> Result<Json<public::Work>> {
+    let painting = app.create(draft.details, draft.image_base64).await?;
+    Ok(Json(public::Work::admin(painting)))
+}
+
 /// Edit a painting in the admin site. Photo replacements must be saved as drafts.
 #[utoipa::path(post,path="/draft/painting",operation_id="save_painting",tag="Drafts",security(("draft_view"=[])),request_body=PaintingEdit,
     responses((status=200,body=public::Work,description="Updated painting"),
@@ -267,6 +280,7 @@ pub fn routes(app: &Shared) -> Router<Shared> {
     };
     let photo_limit = DefaultBodyLimit::max(crate::photos::MAX * 4 / 3 + 32768);
     Router::new()
+        .route("/draft/paintings", post(add_painting).layer(photo_limit))
         .route("/draft/painting", post(save_painting).layer(photo_limit))
         .route(
             "/draft/profile",
