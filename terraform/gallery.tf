@@ -38,22 +38,11 @@ ephemeral "random_password" "artist" {
   special = false
 }
 
-# Keep the old live Lambda working during cutover. Release the old secret
-# from state without deleting it until the new live alias has been verified.
-removed {
-  from = aws_secretsmanager_secret_version.artist
-  lifecycle { destroy = false }
-}
-removed {
-  from = aws_secretsmanager_secret.artist
-  lifecycle { destroy = false }
-}
-
 resource "aws_ssm_parameter" "artist" {
   name             = "/${local.api_name}/artist"
   type             = "SecureString"
   tier             = "Standard"
-  value_wo         = var.previous_artist_secret_arn == "" ? ephemeral.random_password.artist.result : var.previous_artist_key
+  value_wo         = ephemeral.random_password.artist.result
   value_wo_version = var.artist_key_version
 
   lifecycle {
@@ -105,7 +94,7 @@ resource "aws_iam_role_policy" "api" {
   role = aws_iam_role.api.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = concat([
+    Statement = [
       {
         Effect   = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"]
         Resource = "${aws_cloudwatch_log_group.gallery.arn}:*"
@@ -135,9 +124,7 @@ resource "aws_iam_role_policy" "api" {
       {
         Effect = "Allow", Action = "cloudfront:CreateInvalidation", Resource = aws_cloudfront_distribution.site.arn
       }
-      ], var.previous_artist_secret_arn == "" ? [] : [{
-        Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = var.previous_artist_secret_arn
-    }])
+    ]
   })
 }
 

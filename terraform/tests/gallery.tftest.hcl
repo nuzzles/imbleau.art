@@ -30,7 +30,6 @@ mock_provider "aws" {
 }
 mock_provider "cloudflare" {}
 variables {
-  previous_artist_key     = "unused"
   environment             = "dev"
   lambda_zip_path         = "main.tf"
   migration_principal_arn = "arn:aws:iam::123456789012:user/deploy"
@@ -47,7 +46,8 @@ run "gallery" {
       aws_ssm_parameter.artist.type == "SecureString" &&
       aws_ssm_parameter.artist.tier == "Standard" &&
       aws_ssm_parameter.artist.value_wo_version == var.artist_key_version &&
-      aws_lambda_function.api.environment[0].variables["GALLERY_PARAMETER"] == "/imbleau-art-api-dev/artist" &&
+      output.artist_parameter_name == "/imbleau-art-api-dev/artist" &&
+      aws_lambda_function.api.environment[0].variables["GALLERY_PARAMETER"] == output.artist_parameter_name &&
       length(aws_cloudwatch_metric_alarm.gallery) == 1 &&
       aws_lambda_alias.live.name == "live" &&
       aws_lambda_permission.api.qualifier == "live" &&
@@ -71,18 +71,6 @@ run "unverified_mail_domain" {
   expect_failures = [data.aws_sesv2_email_identity.mail]
 }
 
-run "migrate_artist_key" {
-  command = plan
-  variables {
-    previous_artist_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:imbleau-art-api-dev/artist-abcdef"
-    previous_artist_key        = join("", [for i in range(48) : "x"])
-  }
-  assert {
-    condition     = output.artist_parameter_name == "/imbleau-art-api-dev/artist"
-    error_message = "An existing environment must migrate in place."
-  }
-}
-
 run "database_and_email_permissions" {
   command = apply
   plan_options {
@@ -99,10 +87,11 @@ run "database_and_email_permissions" {
       jsondecode(aws_iam_role_policy.migrations.policy).Statement[0].Action == ["dsql:DbConnectAdmin"] &&
       jsondecode(aws_iam_role_policy.api.policy).Statement[1].Action == "dsql:DbConnect" &&
       jsondecode(aws_iam_role_policy.api.policy).Statement[2].Action == "ssm:GetParameter" &&
+      jsondecode(aws_iam_role_policy.api.policy).Statement[2].Resource == aws_ssm_parameter.artist.arn &&
       jsondecode(aws_iam_role_policy.api.policy).Statement[5].Action == "cloudfront:CreateInvalidation" &&
       length(jsondecode(aws_iam_role_policy.api.policy).Statement) == 6
     )
-    error_message = "Only the migration role administers the database."
+    error_message = "Only the migration role administers the database. The API must read its own gallery key and have only the six expected grants."
   }
   assert {
     condition = (

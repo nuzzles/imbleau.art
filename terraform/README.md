@@ -66,9 +66,9 @@ Promotions ship code and schema only. Artist data stays in its original environm
 DSQL and S3 charge for usage and stored bytes. Lambda uses on-demand compute.
 
 The deployment principal also needs access to Lambda, IAM roles and policies including
-PassRole, API Gateway, CloudWatch Logs, DSQL management, SES identity read access, Secrets
-Manager read access during migration, Parameter Store, CloudWatch alarms
-and log metric filters, and the photo bucket. For manual plans set `TF_VAR_lambda_zip_path` to the
+PassRole, API Gateway, CloudWatch Logs, DSQL management, SES identity read access,
+Parameter Store, CloudWatch alarms and log metric filters, and the photo bucket.
+For manual plans set `TF_VAR_lambda_zip_path` to the
 absolute path of the built `bootstrap.zip`. The [deployment workflow](../.github/workflows/deploy.yml)
 pins Cargo Lambda and Zig and shows the build command.
 
@@ -89,7 +89,8 @@ existing alias in place. Inspect migration history before retrying.
 Terraform writes a random key to the environment's standard SecureString
 through a write-only value. Only the parameter name reaches Lambda. To revoke access,
 increment `artist_key_version` in the relevant environment's tfvars and deploy.
-All users of the old key must reconnect. Never print the secret or store it in Git.
+All users of the old key must reconnect. Never print the secret or signed database
+URLs or store them in Git.
 
 `POST /forgot`, admin sign-in and the private setup page accept only mailboxes
 on exactly `imbleau.art`. The SES policy enforces the same restriction.
@@ -174,20 +175,6 @@ Production also alerts on three Lambda throttles, three API 5xx responses
 or a blocked daily inquiry in five minutes. The inquiry limit is 25 attempts
 per UTC day per environment, independent of admin mail.
 
-### Existing keys
-
-On first rollout the workflow reads the old secret ARN from the corresponding
-state. It supplies the existing value as a masked, ephemeral Terraform input
-and compares the new parameter before activation. Keep the old secret and
-the previous Lambda version during verification. Once authenticated smoke
-checks pass, schedule the old secret for deletion with a 30-day recovery
-window. A subsequent apply removes the temporary IAM grant.
-
-If cutover fails before activation, keep the alias on the working version.
-Restore a scheduled secret and its scoped grant before rolling back to a
-Secrets Manager build. Keep the additive quota table to preserve recorded
-attempts. Never print parameter values or signed database URLs.
-
 ### Image delivery and retention
 
 Upload creates 360, 720 and 1200 px variants from the metadata-free display
@@ -209,3 +196,36 @@ noncurrent versions after 30 days. Unique hashed assets, old photo IDs,
 state versions and Lambda releases can outlive a deploy. Check references
 and rollback needs before removing anything. Never expire active works,
 archived works or original photos based only on age.
+
+### Cloudflare cache rule for daily images
+
+Cloudflare proxies dev and staging. Its default browser TTL can extend the
+daily JPEG's browser cache lifetime to four hours. Keep CloudFront in charge
+of caching so browsers revalidate the image and the UTC date can roll over.
+Production goes directly to CloudFront.
+
+Manage this rule manually in the Cloudflare dashboard, outside Terraform.
+
+1. Select the `imbleau.art` zone and open **Caching → Cache Rules → Create rule**.
+2. Name the rule **Let CloudFront manage daily artwork on dev and staging**.
+3. Choose **Custom filter expression → Edit expression** and paste the following
+   expression. It matches all sizes and dates, including requests without a query.
+
+    ```text
+    (http.host in {"dev.imbleau.art" "stg.imbleau.art"} and http.request.uri.path eq "/today.jpg")
+    ```
+
+4. Set **Cache eligibility** to **Bypass cache** and **Browser TTL** to
+   **Respect origin TTL**. Deploy the rule.
+
+Run the following twice within a minute. Repeat with `stg.imbleau.art` when
+staging has a published painting. An empty gallery can return 404.
+
+```sh
+curl -sS -D - -o /dev/null 'https://dev.imbleau.art/today.jpg?size=360'
+```
+
+For a JPEG, expect `CF-Cache-Status: DYNAMIC` or `BYPASS` and
+`Cache-Control: public, max-age=0, s-maxage=60, must-revalidate, stale-if-error=0`.
+The second request can show `X-Cache: Hit from cloudfront` when it reaches
+the same CloudFront location.
