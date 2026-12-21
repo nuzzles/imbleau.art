@@ -584,6 +584,10 @@ export type InquireErrors = {
      */
     404: unknown;
     /**
+     * Daily inquiry limit reached
+     */
+    429: unknown;
+    /**
      * Delivery failed
      */
     500: unknown;

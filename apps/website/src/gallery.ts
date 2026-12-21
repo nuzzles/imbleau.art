@@ -44,6 +44,8 @@ export function gallery(host: string, preview = false) {
           : ["stg.imbleau.art", "admin-stg.imbleau.art"].includes(host)
             ? "https://api-stg.imbleau.art"
             : "https://api-dev.imbleau.art"
+    const publicOrigin = api.replace(/api[.-]/, "")
+    const images = local ? api : publicOrigin
     const client = createClient({ baseUrl: api, credentials: draft ? "include" : "omit", redirect: "error" })
     client.interceptors.error.use(
         (_, response) =>
@@ -53,7 +55,7 @@ export function gallery(host: string, preview = false) {
     const catalog = draft ? draftCatalog : galleryCatalog
 
     return {
-        publicUrl: local ? "/" : api.replace(/api[.-]/, "") + "/",
+        publicUrl: local ? "/" : publicOrigin + "/",
         adminUrl: local ? "/?draft" : api.replace("https://api", "https://admin") + "/",
         async today(params: URLSearchParams) {
             const fields = ["year", "month", "day"]
@@ -99,6 +101,7 @@ export function gallery(host: string, preview = false) {
             draft
                 ? client.buildUrl<DraftImageData>({ url: "/draft/{id}/preview", path: { id }, query: { thumbnail } })
                 : client.buildUrl<GalleryImageData>({
+                      baseUrl: images,
                       url: "/gallery/{id}/preview",
                       path: { id },
                       query: { thumbnail },

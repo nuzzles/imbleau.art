@@ -28,9 +28,7 @@ test("keeps public environments on their own published catalog even with a draft
     for (const prefix of ["dev", "stg", ""]) {
         const site = gallery(prefix ? prefix + ".imbleau.art" : "imbleau.art", true)
         expect(site.draft).toBe(false)
-        expect(site.image(painting)).toBe(
-            "https://api" + (prefix ? "-" + prefix : "") + ".imbleau.art/gallery/oil/preview"
-        )
+        expect(site.image(painting)).toBe("https://" + (prefix ? prefix + "." : "") + "imbleau.art/gallery/oil/preview")
     }
 })
 test("public gallery provides contact and an uncropped detail view", () => {
@@ -291,7 +289,7 @@ test("keeps the permalink and image pinned to the returned date across midnight"
         date: "2026-11-20",
         permalink: "https://dev.imbleau.art/today" + query,
         painting: "https://dev.imbleau.art/painting/oil",
-        image: "https://api-dev.imbleau.art/today.jpg" + query,
+        image: "https://dev.imbleau.art/today.jpg" + query,
         json: "https://api-dev.imbleau.art/today.json" + query,
     }
     const fetch = vi
@@ -314,7 +312,7 @@ test("keeps the permalink and image pinned to the returned date across midnight"
     expect(page).toContain("November 20, 2026")
     expect(page).toContain(art.permalink.replaceAll("&", "&amp;"))
     expect(page).toContain(art.image.replaceAll("&", "&amp;"))
-    expect(page).toContain('value="https://api-dev.imbleau.art/today.jpg?size=720"')
+    expect(page).toContain('value="https://dev.imbleau.art/today.jpg?size=720"')
     expect(page).toContain('value="' + art.permalink.replaceAll("&", "&amp;") + '"')
     expect(page).toContain('aria-haspopup="dialog"')
     expect(page).not.toContain("Back to the gallery")

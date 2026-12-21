@@ -38,14 +38,27 @@ ephemeral "random_password" "artist" {
   special = false
 }
 
-resource "aws_secretsmanager_secret" "artist" {
-  name = "${local.api_name}/artist"
+# Keep the old live Lambda working during cutover. Release the old secret
+# from state without deleting it until the new live alias has been verified.
+removed {
+  from = aws_secretsmanager_secret_version.artist
+  lifecycle { destroy = false }
+}
+removed {
+  from = aws_secretsmanager_secret.artist
+  lifecycle { destroy = false }
 }
 
-resource "aws_secretsmanager_secret_version" "artist" {
-  secret_id                = aws_secretsmanager_secret.artist.id
-  secret_string_wo         = ephemeral.random_password.artist.result
-  secret_string_wo_version = var.artist_key_version
+resource "aws_ssm_parameter" "artist" {
+  name             = "/${local.api_name}/artist"
+  type             = "SecureString"
+  tier             = "Standard"
+  value_wo         = var.previous_artist_secret_arn == "" ? ephemeral.random_password.artist.result : var.previous_artist_key
+  value_wo_version = var.artist_key_version
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 # SES verification and DKIM are managed outside all three states.
@@ -92,7 +105,7 @@ resource "aws_iam_role_policy" "api" {
   role = aws_iam_role.api.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         Effect   = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"]
         Resource = "${aws_cloudwatch_log_group.gallery.arn}:*"
@@ -101,7 +114,7 @@ resource "aws_iam_role_policy" "api" {
         Effect = "Allow", Action = "dsql:DbConnect", Resource = aws_dsql_cluster.gallery.arn
       },
       {
-        Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = aws_secretsmanager_secret.artist.arn
+        Effect = "Allow", Action = "ssm:GetParameter", Resource = aws_ssm_parameter.artist.arn
       },
       {
         Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject"], Resource = "${aws_s3_bucket.photos.arn}/*"
@@ -118,8 +131,13 @@ resource "aws_iam_role_policy" "api" {
           StringEquals              = { "ses:FromAddress" = local.sender }
           "ForAllValues:StringLike" = { "ses:Recipients" = ["*@${local.zone_name}"] }
         }
+      },
+      {
+        Effect = "Allow", Action = "cloudfront:CreateInvalidation", Resource = aws_cloudfront_distribution.site.arn
       }
-    ]
+      ], var.previous_artist_secret_arn == "" ? [] : [{
+        Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = var.previous_artist_secret_arn
+    }])
   })
 }
 
@@ -143,20 +161,21 @@ resource "aws_lambda_function" "api" {
     variables = {
       API_ORIGIN          = local.api_origin
       DSQL_ENDPOINT       = local.dsql_host
-      GALLERY_SECRET_ARN  = aws_secretsmanager_secret.artist.arn
+      GALLERY_PARAMETER   = aws_ssm_parameter.artist.name
+      SITE_DISTRIBUTION   = aws_cloudfront_distribution.site.id
       GALLERY_KEY_VERSION = tostring(var.artist_key_version)
       PHOTO_BUCKET        = aws_s3_bucket.photos.bucket
       SENDER              = local.sender
     }
   }
 
-  depends_on = [aws_iam_role_policy.api, aws_secretsmanager_secret_version.artist]
+  depends_on = [aws_iam_role_policy.api, aws_ssm_parameter.artist]
 }
 
 output "api_url" { value = local.api_origin }
 output "dsql_endpoint" { value = local.dsql_host }
 output "api_role_arn" { value = aws_iam_role.api.arn }
-output "artist_secret_arn" { value = aws_secretsmanager_secret.artist.arn }
+output "artist_parameter_name" { value = aws_ssm_parameter.artist.name }
 
 # Hold traffic on the last working version through migrations and candidate checks.
 resource "aws_lambda_alias" "live" {

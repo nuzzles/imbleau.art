@@ -6,6 +6,10 @@ use image::{ImageDecoder, ImageReader};
 use std::io::Cursor;
 use uuid::Uuid;
 
+pub(crate) const PUBLIC_CACHE: &str =
+    "public, max-age=0, s-maxage=60, must-revalidate, stale-if-error=0";
+const SIZES: [u32; 3] = [360, 720, 1200];
+
 pub const MAX: usize = 4 * 1024 * 1024;
 const INVALID: Error =
     Error::Bad("Provide a JPEG, PNG or WebP photo within the size and resolution limits");
@@ -69,7 +73,21 @@ impl App {
     }
 
     pub(crate) async fn read_preview(&self, photo: &str) -> Result<Vec<u8>> {
-        let key = format!("{photo}/preview.jpg");
+        self.read_image(format!("{photo}/preview.jpg")).await
+    }
+
+    pub(crate) async fn display(&self, photo: &str, size: Option<u32>) -> Result<Vec<u8>> {
+        let Some(edge) = size else {
+            return self.read_preview(photo).await;
+        };
+        match self.read_image(format!("{photo}/{edge}.jpg")).await {
+            Ok(bytes) => Ok(bytes),
+            // Old uploads can still be served while the backfill runs.
+            Err(_) => thumbnail(self.read_preview(photo).await?, edge),
+        }
+    }
+
+    async fn read_image(&self, key: String) -> Result<Vec<u8>> {
         if let Some(cloud) = &self.aws {
             let response = cloud
                 .s3
@@ -103,7 +121,7 @@ impl App {
             ));
         }
         p.photo_id = Some(self.store_photo(bytes).await?);
-        self.save(p).await
+        self.save(p, false).await
     }
 
     pub(crate) async fn store_photo(&self, bytes: Vec<u8>) -> Result<String> {
@@ -112,10 +130,17 @@ impl App {
         }
         let jpeg = preview(&bytes)?;
         let photo_id = Uuid::new_v4().to_string();
-        for (suffix, data, mime) in [
-            ("original", bytes, "application/octet-stream"),
-            ("preview.jpg", jpeg, "image/jpeg"),
-        ] {
+        let mut files = Vec::new();
+        for edge in SIZES {
+            files.push((
+                format!("{edge}.jpg"),
+                thumbnail(jpeg.clone(), edge)?,
+                "image/jpeg",
+            ));
+        }
+        files.push(("original".to_owned(), bytes, "application/octet-stream"));
+        files.push(("preview.jpg".to_owned(), jpeg, "image/jpeg"));
+        for (suffix, data, mime) in files {
             let key = format!("{photo_id}/{suffix}");
             if let Some(cloud) = &self.aws {
                 cloud
@@ -139,6 +164,66 @@ impl App {
         }
         Ok(photo_id)
     }
+}
+
+// Use the same metadata-free JPEG input as new uploads. Never read originals
+// or overwrite an existing variant, even if another writer won the race.
+#[cfg(feature = "local")]
+pub async fn backfill(bucket: &str) -> anyhow::Result<usize> {
+    let sdk = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
+    let s3 = aws_sdk_s3::Client::new(&sdk);
+    let mut pages = s3.list_objects_v2().bucket(bucket).into_paginator().send();
+    let mut keys = std::collections::HashSet::new();
+    while let Some(page) = pages.next().await {
+        keys.extend(
+            page?
+                .contents
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|o| o.key),
+        );
+    }
+    let mut count = 0;
+    for key in &keys {
+        let Some(photo) = key.strip_suffix("/preview.jpg") else {
+            continue;
+        };
+        if Uuid::parse_str(photo).is_err() {
+            continue;
+        }
+        let mut preview = None;
+        for edge in SIZES {
+            let target = format!("{photo}/{edge}.jpg");
+            if keys.contains(&target) {
+                continue;
+            }
+            if preview.is_none() {
+                preview = Some(
+                    s3.get_object()
+                        .bucket(bucket)
+                        .key(key)
+                        .send()
+                        .await?
+                        .body
+                        .collect()
+                        .await?
+                        .into_bytes(),
+                );
+            }
+            let bytes = thumbnail(preview.as_ref().unwrap().to_vec(), edge)
+                .map_err(|_| anyhow::anyhow!("Invalid preview"))?;
+            s3.put_object()
+                .bucket(bucket)
+                .key(target)
+                .if_none_match("*")
+                .content_type("image/jpeg")
+                .body(bytes.into())
+                .send()
+                .await?;
+            count += 1;
+        }
+    }
+    Ok(count)
 }
 
 #[cfg(test)]

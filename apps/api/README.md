@@ -32,9 +32,9 @@ Open a public painting at `/painting/{id}` on the gallery site. The Share button
 opens the system share sheet where supported and otherwise copies the link.
 
 Visit `/today` for the daily painting. The public API serves `GET /today.jpg` as
-a JPEG and `GET /today.json` as metadata. The same paths on the website redirect
-to the matching API. Both allow cross-origin reads without cookies or an API key.
-Use the direct API URLs in embeds to avoid a redirect.
+a JPEG and `GET /today.json` as metadata. Embed the website JPEG URL to use
+CloudFront caching. The website JSON route redirects to the API. Both allow
+cross-origin reads without cookies or an API key.
 
 Choose **Embed** beside Share to copy links. For smaller JPEGs, use
 `/today.jpg?size=360`, `?size=720` or `?size=1200`. The size caps the longer
@@ -173,7 +173,9 @@ Public visitors can page through `GET /gallery`, read one published work at
 `GET /gallery/{id}/preview` and send `name`, `email`, `message` and an optional
 published `painting_id` to `POST /gallery/inquiries`. SES uses the visitor’s
 validated address as Reply-To. General and painting inquiries go only to the
-[contact alias](../../terraform/README.md#artist-mail). Local mode validates requests without sending mail.
+[contact alias](../../terraform/README.md#artist-mail). Each deployment reserves at most 25 inquiry sends per UTC day, shared across
+general and painting inquiries. A full quota returns HTTP 429. Failed sends
+count toward the limit. Local mode validates requests without sending mail.
 
 The public detail and image routes return 404 for missing, draft, private or
 archived works. Only authenticated clients see revisions and only artist key holders see photo IDs.
@@ -212,7 +214,7 @@ for feature in local aws_lambda; do
 done
 cargo test --locked -p art_db -p art_api -- --ignored
 cargo build --locked -p art_api
-node --test scripts/api-integration.test.mjs
+node --test scripts/api-integration.test.mjs scripts/public-image.test.mjs
 SERVICE_API_KEY="$(openssl rand -hex 24)" cargo run --locked -p art_api
 ```
 

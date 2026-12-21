@@ -14,12 +14,15 @@ use tracing::info;
 #[cfg(feature = "aws_lambda")]
 pub async fn configure_lambda() -> anyhow::Result<App> {
     let sdk = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
-    let key = aws_sdk_secretsmanager::Client::new(&sdk)
-        .get_secret_value()
-        .secret_id(env::var("GALLERY_SECRET_ARN")?)
+    let key = aws_sdk_ssm::Client::new(&sdk)
+        .get_parameter()
+        .name(env::var("GALLERY_PARAMETER")?)
+        .with_decryption(true)
         .send()
         .await?
-        .secret_string
+        .parameter
+        .and_then(|p| p.value)
+        .filter(|key| !key.is_empty())
         .ok_or_else(|| anyhow::anyhow!("Gallery secret missing"))?;
     Ok(App {
         key,
@@ -27,6 +30,8 @@ pub async fn configure_lambda() -> anyhow::Result<App> {
         db: db::Database::Dsql(env::var("DSQL_ENDPOINT")?),
         aws: Some(Cloud {
             ses: aws_sdk_sesv2::Client::new(&sdk),
+            cdn: aws_sdk_cloudfront::Client::new(&sdk),
+            distribution: env::var("SITE_DISTRIBUTION")?,
             s3: aws_sdk_s3::Client::new(&sdk),
             bucket: env::var("PHOTO_BUCKET")?,
             sender: env::var("SENDER")?,

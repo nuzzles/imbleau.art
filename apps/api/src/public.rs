@@ -138,17 +138,19 @@ impl Audience {
         if !self.includes(&p) {
             return Err(Error::Missing);
         }
-        let jpeg = app.read_preview(&p.photo_id.ok_or(Error::Missing)?).await?;
+        let jpeg = app
+            .display(
+                &p.photo_id.ok_or(Error::Missing)?,
+                size.thumbnail.then_some(720),
+            )
+            .await?;
+        let cache = match self {
+            Self::Public => crate::photos::PUBLIC_CACHE,
+            Self::Artist => "private, no-store",
+        };
         Ok((
-            [
-                ("content-type", "image/jpeg"),
-                ("cache-control", "private, max-age=60"),
-            ],
-            if size.thumbnail {
-                crate::photos::thumbnail(jpeg, 720)?
-            } else {
-                jpeg
-            },
+            [("content-type", "image/jpeg"), ("cache-control", cache)],
+            jpeg,
         )
             .into_response())
     }
@@ -207,7 +209,7 @@ fn inquiry_destination() -> Destination {
 /// Send an inquiry to the artist. Visitors cannot specify the recipient.
 #[utoipa::path(post,path="/gallery/inquiries",tag="Gallery",request_body=Inquiry,
     responses((status=202,description="Accepted"),(status=400,description="Invalid contact details"),
-        (status=404,description="Work unavailable"),(status=500,description="Delivery failed")))]
+        (status=404,description="Work unavailable"),(status=429,description="Daily inquiry limit reached"),(status=500,description="Delivery failed")))]
 pub async fn inquire(State(app): State<Shared>, Json(input): Json<Inquiry>) -> Result<StatusCode> {
     if !input.website.is_empty() {
         return Ok(StatusCode::ACCEPTED);
@@ -241,6 +243,11 @@ pub async fn inquire(State(app): State<Shared>, Json(input): Json<Inquiry>) -> R
         .body(Body::builder().text(utf8(&body)?).build())
         .build();
     if let Some(cloud) = &app.aws {
+        let day = time::OffsetDateTime::now_utc().date().to_string();
+        if !app.db.reserve_inquiry(&day).await? {
+            tracing::warn!("Daily inquiry limit reached");
+            return Ok(StatusCode::TOO_MANY_REQUESTS);
+        }
         cloud
             .ses
             .send_email()
