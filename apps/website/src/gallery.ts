@@ -145,10 +145,10 @@ export function dailySources(site: Gallery, art: DailyArt) {
     }
 }
 
-export function heroSources(site: Gallery, work: Work) {
+export function paintingSources(site: Gallery, work: Pick<Work, "id">, hero = false) {
     return {
         srcSet: site.image(work, true) + " 720w, " + site.image(work) + " 1920w",
-        sizes: "(max-width: 680px) min(100vw, 400px), 100vw",
+        sizes: hero ? "(max-width: 680px) min(100vw, 400px), 100vw" : "(max-width: 920px) calc(94vw - 32px), 62vw",
     }
 }
 

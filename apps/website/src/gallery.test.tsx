@@ -264,3 +264,13 @@ test("keeps the permalink and image pinned to the returned date across midnight"
     expect(page).toContain('href="https://api-dev.imbleau.art/today.json"')
     expect(page).toContain('href="https://dev.imbleau.art/painting/oil"')
 })
+
+test("opening a public painting directly defers unrelated gallery images", () => {
+    const site = gallery("dev.imbleau.art")
+    const other = { ...painting, id: "second" }
+    const html = renderToStaticMarkup(<Portfolio site={site} works={[painting, other]} initial={painting.id} />)
+    expect(html.match(/<img /g)).toHaveLength(1)
+    expect(html).toContain("oil/preview?thumbnail=true 720w")
+    expect(html).toContain("oil/preview 1920w")
+    expect(html).not.toContain("second/preview")
+})

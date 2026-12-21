@@ -12,7 +12,7 @@ import {
     RotateCcw,
     CircleCheck,
 } from "lucide-react"
-import { failure, heroSources, highlights, label, status, type Gallery, type Work } from "../gallery"
+import { failure, paintingSources, highlights, label, status, type Gallery, type Work } from "../gallery"
 import { observeThumbnail } from "../thumbnails"
 import { Inquiry } from "./Inquiry"
 import { About } from "./About"
@@ -74,9 +74,9 @@ function Painting({
         <img
             ref={lazy ? observeThumbnail : undefined}
             data-thumbnail={lazy ? site.image(work, true) : undefined}
+            {...(!lazy && (hero || !site.draft) ? paintingSources(site, work, hero) : {})}
             src={lazy ? undefined : site.image(work)}
-            {...(hero ? heroSources(site, work) : {})}
-            fetchPriority={hero ? "high" : lazy ? "low" : "auto"}
+            fetchPriority={lazy ? "low" : "high"}
             alt={
                 !hero && !lazy
                     ? work.details.alt_text || work.details.title
@@ -307,6 +307,8 @@ export function Portfolio({
     )
     const visible = works.filter((w) => matches(w, visibility))
     const [overlay, setOverlay] = useState<Overlay | null>(first ? { kind: "view", work: first } : null)
+    // Deep links need only the selected image until the visitor opens the gallery.
+    const [deferGallery, setDeferGallery] = useState(Boolean(first && !site.draft))
     const active = overlay?.work
     useLayoutEffect(() => {
         if (site.draft || about || daily) return
@@ -416,6 +418,8 @@ export function Portfolio({
                         Back to the gallery
                     </a>
                 </main>
+            ) : deferGallery ? (
+                <main id="content" />
             ) : guide ? (
                 <Setup site={site} guide={guide} />
             ) : about && profile ? (
@@ -506,7 +510,7 @@ export function Portfolio({
                     )}
                 </main>
             )}
-            <Footer site={site} home={home} about={bio} contact={site.draft ? undefined : contact} />
+            {!deferGallery && <Footer site={site} home={home} about={bio} contact={site.draft ? undefined : contact} />}
             {overlay && (
                 <Modal
                     key={overlay.kind}
@@ -535,7 +539,10 @@ export function Portfolio({
                         }
                     }}
                     change={setOverlay}
-                    close={() => setOverlay(null)}
+                    close={() => {
+                        setDeferGallery(false)
+                        setOverlay(null)
+                    }}
                 />
             )}
         </>
