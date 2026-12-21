@@ -313,6 +313,19 @@ test("opening a public painting directly defers unrelated gallery images", () =>
     expect(html).not.toContain("second/preview")
 })
 
+test("links the Codex download and formats the API header in the private setup guide", () => {
+    const guide = {
+        endpoint: "https://api-dev.imbleau.art/mcp",
+        instructions: ["Install the ChatGPT Codex app.", "Request a key.", "Connect.", "Add X-API-Key.", "Try it."],
+    }
+    const page = renderToStaticMarkup(<Portfolio site={gallery("admin-dev.imbleau.art")} works={[]} guide={guide} />)
+    expect(page).toContain('Install the <a href="https://developers.openai.com/codex/app/">ChatGPT Codex app</a>.')
+    expect(page).toContain("Get your API key")
+    expect(page).toContain("Email me my API key")
+    expect(page).toContain("Add <code>X-API-Key</code>.")
+    expect(page).toContain("List all of my paintings. Tell me what we could change on the website with AI tools.")
+})
+
 test("places setup beside sign out and limits editing to active admin paintings", () => {
     function render(site: string, work: Work) {
         return renderToStaticMarkup(
