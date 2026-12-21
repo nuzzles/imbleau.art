@@ -14,7 +14,10 @@ const draft: Work = {
     details: { title: "Study", dimensions: "12 x 10 in", availability: "private", collection: "Studies" },
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+})
 test("keeps public environments on their own published catalog even with a draft query", () => {
     for (const prefix of ["dev", "stg", ""]) {
         const site = gallery(prefix ? prefix + ".imbleau.art" : "imbleau.art", true)
@@ -80,6 +83,23 @@ test("shows the sign-in instructions for expired sessions and handles sign-out",
     expect(request.url).toBe("https://api-dev.imbleau.art/draft/logout")
     expect(request.method).toBe("POST")
     expect(request.credentials).toBe("include")
+})
+test("retries a busy gateway during sign-out and stops on a permanent error", async () => {
+    vi.useFakeTimers()
+    const fetch = vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError("Network error"))
+        .mockResolvedValueOnce(new Response(null, { status: 503 }))
+        .mockResolvedValueOnce(new Response(null, { status: 204 }))
+        .mockResolvedValueOnce(new Response(null, { status: 403 }))
+    vi.stubGlobal("fetch", fetch)
+    const site = gallery("draft.imbleau.art")
+    const signingOut = site.logout()
+    await vi.runAllTimersAsync()
+    await signingOut
+    expect(fetch).toHaveBeenCalledTimes(3)
+    await expect(site.logout()).rejects.toThrow("unavailable")
+    expect(fetch).toHaveBeenCalledTimes(4)
 })
 test("sends only public inquiry fields and reports failed delivery", async () => {
     const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 202 }))
