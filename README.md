@@ -34,6 +34,14 @@ the [deployment guide](terraform/README.md) for infrastructure and releases.
 
 ## License
 
+| Content                    | License             |
+| -------------------------- | ------------------- |
+| Source code                | Apache 2.0 OR MIT   |
+| Paintings and gallery work | All rights reserved |
+| Artist about material      | CC BY 4.0           |
+
+### Source code
+
 Licensed under either of
 
 - Apache License, Version 2.0
@@ -43,18 +51,19 @@ Licensed under either of
 
 at your option
 
-The software licenses cover the source code only.
+### Paintings and Gallery work
 
-### Artwork and attribution
+All paintings and gallery work © RoseLynn Imbleau. All rights reserved.
 
-All artwork, photographs, and gallery content © RoseLynn Imbleau. All rights reserved.
+You’re welcome to share links to the gallery. When citing a painting, please credit
+RoseLynn Imbleau, include the title, and link to the painting’s page on [imbleau.art](https://imbleau.art).
 
-You’re welcome to share links to [the gallery](https://imbleau.art) and individual paintings.
-When citing a painting, please credit RoseLynn Imbleau, include the title, and link to the
-painting’s page. Open the painting and select **Share** to get its link.
+### Artist biography and photo
 
-For permission to reproduce a painting or use it commercially, please
-[contact RoseLynn](https://imbleau.art/contact).
+The biography and portrait on the [About page](https://imbleau.art/about) are licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). You may share and adapt them,
+including for commercial use. Credit RoseLynn Imbleau, link to the About page and the
+license, and indicate any changes you made.
 
 ## Contribution
 
