@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT painting_id FROM daily_art WHERE art_day = $1;\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "painting_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "daily_art",
+            "name": "painting_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "82acb138f6dea5db46c1837039d2b014f9dd919450ab9062116df0f02ebedf4a"
+}
