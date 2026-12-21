@@ -54,9 +54,6 @@ terraform -chdir=terraform test
 terraform -chdir=terraform/test-infra init -backend=false -input=false -lockfile=readonly
 terraform -chdir=terraform/test-infra validate
 terraform -chdir=terraform/test-infra test
-terraform -chdir=terraform/mail init -backend=false -input=false -lockfile=readonly
-terraform -chdir=terraform/mail validate
-terraform -chdir=terraform/mail test
 ```
 
 ## Gallery service
@@ -150,36 +147,18 @@ Local development validates addresses without sending mail.
 
 ## Artist mail
 
-The [mail stack](mail/) manages one Cloudflare route shared across all environments.
-Website deployments never apply this stack. It uses the separate encrypted
-`art-tfstate-mail` state. Keep the address, plans, state, Lambda settings and
-IAM policy private. Use a separate Cloudflare token with Zone Read, Zone Settings
-Edit, Email Routing Rules Edit and account Email Routing Addresses Edit. Check
-existing MX, SPF and routing rules before enabling mail.
-
-1. Store the single lowercase Gmail address in the repository secret
-   `GALLERY_ARTIST_EMAIL`. Set `TF_VAR_gallery_artist_email` privately to the same
-   value for local Terraform commands. Leave the repository variable
-   `GALLERY_ARTIST_MAIL_ENABLED` unset until forwarding is ready.
-2. **The first apply sends a verification email.** Run it only when the
-   recipient is ready. It leaves DNS unchanged.
-
-    ```sh
-    terraform -chdir=terraform/mail init -backend-config=../backend-configs/mail.hcl -lockfile=readonly
-    terraform -chdir=terraform/mail apply -var=stage=verify
-    ```
-
-3. After the artist follows Cloudflare’s link, run
-   `terraform -chdir=terraform/mail apply -var=stage=forward`. This enables
-   inbound mail, manages MX and SPF records and forwards only the `contact`
-   mailbox at the gallery domain. Keep using `forward` for subsequent applies.
-   Confirm the rule and destination in Cloudflare. This alias can receive
-   editing links and keys under the family domain policy.
+1. Store the artist’s lowercase Gmail address in the repository secret
+   `GALLERY_ARTIST_EMAIL`. Leave `GALLERY_ARTIST_MAIL_ENABLED` unset until
+   forwarding works.
+2. In the Cloudflare dashboard, open **Email Routing** for `imbleau.art`.
+   **Adding a destination sends a verification email.** Wait until the artist
+   is ready, then add the artist’s mailbox and have them confirm the link.
+3. Under **Routing rules**, forward the custom address `contact` to the
+   verified destination. This alias can receive admin links and editing keys.
 4. Set the repository variable `GALLERY_ARTIST_MAIL_ENABLED` to `true` and
-   [deploy each environment](#release-a-change). The API allows the artist
-   to request sign-in links and keys directly. Inquiries go to the contact
-   alias and Bcc the original private recipient. The website receives only
-   a boolean and shows **Reveal email** in the public footer.
+   [deploy through dev, staging and production](#release-a-change).
+   This enables direct artist sign-in and key delivery, shows **Reveal email**
+   in the footer and sends inquiries to the alias with the original recipient on Bcc.
 
 For a local preview, run `VITE_ARTIST_MAIL_ENABLED=true pnpm dev`. Use a test
 mailbox in `GALLERY_ARTIST_EMAIL` for local API checks. The local API never sends email.
