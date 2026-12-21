@@ -3,16 +3,14 @@
 [![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/nuzzles/imbleau.art/ci.yml?logo=github&label=CI)](https://github.com/nuzzles/imbleau.art/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0%2FMIT-blue.svg)](#license)
 
-[imbleau.art](https://imbleau.art) is RoseLynn Imbleau’s online gallery. Browse her paintings or
-[see today’s painting](https://imbleau.art/today).
+[https://imbleau.art](https://imbleau.art) is an online gallery that I maintain for my mother, RoseLynn Imbleau.
+
+[Browse her gallery](https://imbleau.art) or [see today’s painting](https://imbleau.art/today).
+
+## Development
 
 The [website](apps/website) uses React, TypeScript, and Vite. A [Rust API](apps/api/README.md)
 built with Axum runs on AWS Lambda and serves both the website and the gallery’s MCP tools.
-
-The software licenses cover the source code only. The artwork, photographs, and gallery
-content remain the property of their respective rights holders.
-
-## Development
 
 Use the Node.js version in [.nvmrc](.nvmrc) and the pnpm version in [package.json](package.json).
 Run these commands from the repository root.
@@ -44,6 +42,19 @@ Licensed under either of
   ([LICENSE-MIT](LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
 
 at your option
+
+The software licenses cover the source code only.
+
+### Artwork and attribution
+
+All artwork, photographs, and gallery content © RoseLynn Imbleau. All rights reserved.
+
+You’re welcome to share links to [the gallery](https://imbleau.art) and individual paintings.
+When citing a painting, please credit RoseLynn Imbleau, include the title, and link to the
+painting’s page. Open the painting and select **Share** to get its link.
+
+For permission to reproduce a painting or use it commercially, please
+[contact RoseLynn](https://imbleau.art/contact).
 
 ## Contribution
 
