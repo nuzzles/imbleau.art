@@ -75,7 +75,6 @@ run "prod" {
 }
 
 variables {
-  gallery_inquiry_to      = format("%s@%s", "test", "imbleau.com")
   lambda_zip_path         = "main.tf"
   migration_principal_arn = "arn:aws:iam::123456789012:user/deploy"
 }

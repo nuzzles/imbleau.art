@@ -11,7 +11,7 @@ const folder = await mkdtemp(join(tmpdir(), "art-test-"))
 const key = randomBytes(32).toString("hex")
 const origin = "http://127.0.0.1:19072"
 const binary = resolve(process.env.CARGO_TARGET_DIR ?? "target", "debug/art_api")
-const testEmail = randomBytes(8).toString("hex") + "@imbleau.com"
+const testEmail = randomBytes(8).toString("hex") + "@imbleau.art"
 const api = spawn(binary, [], {
     cwd: folder,
     env: { ...process.env, HOST: "127.0.0.1", PORT: "19072", HTTPS: "false", SERVICE_API_KEY: key },
@@ -160,15 +160,12 @@ try {
             headers: { Origin: site, "Content-Type": "application/json" },
             body: JSON.stringify({ email }),
         })
-    for (const domain of ["imbleau.com", "imbleau.art"]) {
-        const email = randomBytes(8).toString("hex") + "@" + domain
-        const accepted = await requestSignIn(email.toUpperCase())
-        assert.equal(accepted.status, 202)
-        assert.equal(await accepted.text(), "")
-        assert.equal(accepted.headers.get("set-cookie"), null)
-        assert.equal((await requestSignIn(email + ".example.org")).status, 400)
-        assert.equal((await requestSignIn(email, "https://example.org")).status, 403)
-    }
+    const accepted = await requestSignIn(testEmail.toUpperCase())
+    assert.equal(accepted.status, 202)
+    assert.equal(await accepted.text(), "")
+    assert.equal(accepted.headers.get("set-cookie"), null)
+    assert.equal((await requestSignIn(testEmail + ".example.org")).status, 400)
+    assert.equal((await requestSignIn(testEmail, "https://example.org")).status, 403)
     assert.equal((await requestSignIn("outside@example.org")).status, 400)
     await http("POST", "/forgot", { email: testEmail }, 202, false)
     const link = new URL(await call("open_draft_gallery", { id }))

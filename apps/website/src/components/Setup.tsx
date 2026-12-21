@@ -41,7 +41,7 @@ function KeyRequest({ site }: { site: Gallery }) {
                         status === 202
                             ? "Check your email for “Set up your imbleau.art gallery”."
                             : status === 400
-                              ? "Use your imbleau.com or imbleau.art address."
+                              ? "Use your imbleau.art address."
                               : status === 429
                                 ? "Check your inbox or try again in 15 minutes."
                                 : "Please sign in again and retry."

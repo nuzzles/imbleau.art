@@ -91,7 +91,7 @@ pub fn preview_message(link: &str) -> anyhow::Result<aws_sdk_sesv2::types::Messa
     )
 }
 
-/// Send an admin, single-use preview link to an imbleau.com or imbleau.art mailbox.
+/// Send a single-use admin link to an imbleau.art mailbox.
 #[utoipa::path(post,path="/draft/sign-in", operation_id="request_draft_link",tag="Drafts",request_body=auth::Recovery,
     responses((status=202,description="Request accepted"),(status=400,description="Use an eligible mailbox"),
               (status=429,description="Please wait before requesting another link"),(status=500,description="Unable to send mail")))]
@@ -99,9 +99,9 @@ async fn sign_in(
     State(app): State<Shared>,
     Json(input): Json<auth::Recovery>,
 ) -> Result<StatusCode> {
-    let email = input.address().ok_or(Error::Bad(
-        "Use an imbleau.com or imbleau.art email address",
-    ))?;
+    let email = input
+        .address()
+        .ok_or(Error::Bad("Use an imbleau.art email address"))?;
     auth::deliver(&app, &email, auth::Mail::Preview).await
 }
 

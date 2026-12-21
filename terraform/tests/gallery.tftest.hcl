@@ -6,7 +6,6 @@ mock_provider "aws" {
 mock_provider "cloudflare" {}
 variables {
   environment             = "dev"
-  gallery_inquiry_to      = format("%s@%s", "test", "imbleau.com")
   lambda_zip_path         = "main.tf"
   migration_principal_arn = "arn:aws:iam::123456789012:user/deploy"
 }
@@ -35,10 +34,10 @@ run "gallery" {
 run "unverified_mail_domain" {
   command = plan
   override_data {
-    target = data.aws_sesv2_email_identity.mail["imbleau.com"]
+    target = data.aws_sesv2_email_identity.mail
     values = { verified_for_sending_status = false }
   }
-  expect_failures = [data.aws_sesv2_email_identity.mail["imbleau.com"]]
+  expect_failures = [data.aws_sesv2_email_identity.mail]
 }
 
 run "database_and_email_permissions" {
@@ -47,12 +46,8 @@ run "database_and_email_permissions" {
     target = [aws_iam_role_policy.migrations, aws_iam_role_policy.api]
   }
   override_data {
-    target = data.aws_sesv2_email_identity.mail["imbleau.art"]
+    target = data.aws_sesv2_email_identity.mail
     values = { arn = "arn:aws:ses:us-east-1:123456789012:identity/imbleau.art", verified_for_sending_status = true }
-  }
-  override_data {
-    target = data.aws_sesv2_email_identity.mail["imbleau.com"]
-    values = { arn = "arn:aws:ses:us-east-1:123456789012:identity/imbleau.com", verified_for_sending_status = true }
   }
 
   assert {
@@ -65,19 +60,13 @@ run "database_and_email_permissions" {
   }
   assert {
     condition = (
-      contains(jsondecode(aws_iam_role_policy.api.policy).Statement[4].Resource, "arn:aws:ses:us-east-1:123456789012:identity/*@imbleau.com") &&
-      contains(jsondecode(aws_iam_role_policy.api.policy).Statement[4].Resource, "arn:aws:ses:us-east-1:123456789012:identity/*@imbleau.art") &&
+      jsondecode(aws_iam_role_policy.api.policy).Statement[4].Resource == [
+        "arn:aws:ses:us-east-1:123456789012:identity/imbleau.art",
+        "arn:aws:ses:us-east-1:123456789012:identity/*@imbleau.art"
+      ] &&
       jsondecode(aws_iam_role_policy.api.policy).Statement[4].Condition.StringEquals["ses:FromAddress"] == local.sender &&
-      jsondecode(aws_iam_role_policy.api.policy).Statement[4].Condition["ForAllValues:StringLike"]["ses:Recipients"] == ["*@imbleau.art", "*@imbleau.com"]
+      jsondecode(aws_iam_role_policy.api.policy).Statement[4].Condition["ForAllValues:StringLike"]["ses:Recipients"] == ["*@imbleau.art"]
     )
-    error_message = "SES requires mailbox identities with an exact sender and restricted recipient domains."
+    error_message = "SES must restrict senders and recipients to the gallery domain."
   }
-}
-
-run "inquiry_requires_an_allowed_domain" {
-  command = plan
-  variables {
-    gallery_inquiry_to = "inquiries@example.org"
-  }
-  expect_failures = [var.gallery_inquiry_to]
 }

@@ -198,13 +198,10 @@ fn utf8(s: &str) -> Result<Content> {
         .map_err(|_| Error::Internal)
 }
 
-fn inquiry_destination(inquiry_to: &str) -> Destination {
-    let contact = concat!("contact", "@", "imbleau.art");
-    let mut destination = Destination::builder().to_addresses(contact);
-    if !inquiry_to.eq_ignore_ascii_case(contact) {
-        destination = destination.bcc_addresses(inquiry_to);
-    }
-    destination.build()
+fn inquiry_destination() -> Destination {
+    Destination::builder()
+        .to_addresses(concat!("contact", "@", "imbleau.art"))
+        .build()
 }
 
 /// Send an inquiry to the artist. Visitors cannot specify the recipient.
@@ -248,7 +245,7 @@ pub async fn inquire(State(app): State<Shared>, Json(input): Json<Inquiry>) -> R
             .ses
             .send_email()
             .from_email_address(&cloud.sender)
-            .destination(inquiry_destination(&cloud.inquiry_to))
+            .destination(inquiry_destination())
             .reply_to_addresses(email)
             .content(EmailContent::builder().simple(content).build())
             .send()
@@ -268,17 +265,14 @@ pub async fn inquire(State(app): State<Shared>, Json(input): Json<Inquiry>) -> R
 mod tests {
     use super::*;
     #[test]
-    fn inquiry_blind_copies_only_a_distinct_private_recipient() {
-        let private = "inquiries@example.org";
-        let contact = concat!("contact", "@", "imbleau.art");
-        let destination = inquiry_destination(private);
-        assert_eq!(destination.to_addresses(), &[contact]);
-        assert_eq!(destination.bcc_addresses(), &[private]);
-        assert!(
-            inquiry_destination(&contact.to_uppercase())
-                .bcc_addresses()
-                .is_empty()
+    fn inquiries_only_reach_the_contact_alias() {
+        let destination = inquiry_destination();
+        assert_eq!(
+            destination.to_addresses(),
+            &[concat!("contact", "@", "imbleau.art")]
         );
+        assert!(destination.cc_addresses().is_empty());
+        assert!(destination.bcc_addresses().is_empty());
     }
 
     #[test]

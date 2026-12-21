@@ -90,8 +90,8 @@ secret version. Only the ARN reaches the Lambda configuration. To revoke access,
 increment `artist_key_version` in the relevant environment's tfvars and deploy.
 All users of the old key must reconnect. Never print the secret or store it in Git.
 
-`POST /forgot`, admin sign-in and the private setup page use the same
-[domain allowlist](../apps/api/mail-domains.txt) as the SES recipient policy.
+`POST /forgot`, admin sign-in and the private setup page accept only mailboxes
+on exactly `imbleau.art`. The SES policy enforces the same restriction.
 Every recipient, including forwarding aliases and catch-all destinations, can edit the
 entire gallery in that environment. Review mail routing before deployment. The
 current key and setup instructions are sent as email. The API returns 202 for
@@ -106,9 +106,8 @@ Check for a rate limit, an SES submission failure (`ses_code` and `ses_status`
 when available), or SES acceptance. Acceptance does not guarantee inbox delivery.
 Never log the full SDK error, address or email contents.
 
-The domain owners manage both SES identities and their DKIM records outside
-Terraform. Each deployment checks that `imbleau.art` and `imbleau.com` are
-verified in `us-east-1`.
+The domain owner manages the SES identity and DKIM records outside Terraform.
+Each deployment checks that `imbleau.art` is verified in `us-east-1`.
 The Lambda can send only from its own address on `imbleau.art`, with the local
 part `gallery-dev`, `gallery-stg` or `gallery` for production. SES verification
 does not configure incoming mail. Set up MX records and a working mailbox or
@@ -116,12 +115,8 @@ forwarding alias on the receiving domain before requesting a key.
 
 ## Gallery website
 
-Set the repository secret `GALLERY_INQUIRY_TO` to the receiving mailbox. For
-manual plans, supply `TF_VAR_gallery_inquiry_to` privately. It becomes a sensitive
-Terraform variable and Lambda environment setting and is present in encrypted
-state. Keep state, plans and Lambda configuration private. The site never
-receives the private address. The SES role restricts recipients to the listed
-domains.
+All general and painting inquiries go only to the [contact alias](#artist-mail).
+The visitor’s email address is used for replies.
 
 Each distribution has a DNS-only admin alias covered by its certificate.
 Use `admin-dev.imbleau.art`, `admin-stg.imbleau.art` and `admin.imbleau.art`
@@ -136,7 +131,7 @@ a no-referrer policy.
 
 The [admin site](../apps/api/README.md#gallery-admin) accepts an MCP
 handoff or a one-time link sent by `POST /draft/sign-in`. This route checks
-the admin origin and uses the same allowlist and SES identities as
+the admin origin and uses the same domain and SES identity as
 `/forgot`. A separate 15-minute mailbox cooldown applies to admin links.
 Both email routes share a 30-second global limit. The sign-in route returns
 400 for invalid addresses, 429 while limited and 202 on SES acceptance.
@@ -146,7 +141,7 @@ Local development validates addresses without sending mail.
 
 ## Artist mail
 
-Use a forwarding alias on an allowed domain for sign-in and key delivery.
+Use a forwarding alias on `imbleau.art` for sign-in and key delivery.
 Keep the destination address in Cloudflare only.
 
 The public footer reveals the contact alias. Configure forwarding in the
@@ -161,5 +156,5 @@ Cloudflare dashboard for `imbleau.art` before directing visitors to it.
    `contact` as the email pattern, choose **Send to an email**, select the
    verified destination and save. This alias can also receive admin links and keys.
 
-To withdraw access, remove forwarding to the recipient on both domains.
+To withdraw access, remove all forwarding to the recipient.
 Rotate issued keys. Existing sessions remain valid until revoked or expired.

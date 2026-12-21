@@ -30,7 +30,6 @@ pub async fn configure_lambda() -> anyhow::Result<App> {
             s3: aws_sdk_s3::Client::new(&sdk),
             bucket: env::var("PHOTO_BUCKET")?,
             sender: env::var("SENDER")?,
-            inquiry_to: env::var("GALLERY_INQUIRY_TO")?,
         }),
     })
 }
