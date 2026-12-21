@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Copy, Download, ExternalLink } from "lucide-react"
+import { Copy, ExternalLink } from "lucide-react"
 import type { Gallery } from "../gallery"
 import type { SetupGuide } from "../generated/api"
 
@@ -58,7 +58,7 @@ function KeyRequest({ site }: { site: Gallery }) {
                 <input required type="email" autoComplete="email" name="email" maxLength={76} />
             </label>
             <button className="solid" disabled={busy}>
-                {busy ? "Requesting…" : "Email me my gallery key"}
+                {busy ? "Requesting…" : "Email me my API key"}
             </button>
             <div role="status">{message}</div>
         </form>
@@ -68,7 +68,7 @@ function KeyRequest({ site }: { site: Gallery }) {
 export function Setup({ site, guide }: { site: Gallery; guide: SetupGuide }) {
     const headings = [
         "Download Codex Desktop",
-        "Get your gallery key",
+        "Get your API key",
         "Connect your gallery",
         "Add the private header",
         "Try it out",
@@ -91,13 +91,18 @@ export function Setup({ site, guide }: { site: Gallery; guide: SetupGuide }) {
                 {guide.instructions.map((text, i) => (
                     <li key={i}>
                         <h2>{headings[i]}</h2>
-                        <p>{text}</p>
-                        {i === 0 && (
-                            <a className="solid" href="https://developers.openai.com/codex/app/">
-                                <Download size={18} />
-                                Download Codex Desktop
-                            </a>
-                        )}
+                        <p>
+                            {text.split(/(ChatGPT Codex app|X-API-Key)/).map((part, index) => {
+                                if (part === "ChatGPT Codex app")
+                                    return (
+                                        <a key={index} href="https://developers.openai.com/codex/app/">
+                                            {part}
+                                        </a>
+                                    )
+                                if (part === "X-API-Key") return <code key={index}>{part}</code>
+                                return part
+                            })}
+                        </p>
                         {i === 1 && <KeyRequest site={site} />}
                         {i === 2 && <CopyField value={guide.endpoint} label="server URL" />}
                         {i === 3 && (
@@ -110,7 +115,7 @@ export function Setup({ site, guide }: { site: Gallery; guide: SetupGuide }) {
                         )}
                         {i === 4 && (
                             <CopyField
-                                value="List my paintings and tell me which ones are drafts. Don’t make any changes."
+                                value="List all of my paintings. Tell me what we could change on the website with AI tools."
                                 label="sample request"
                             />
                         )}

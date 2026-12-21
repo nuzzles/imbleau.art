@@ -196,10 +196,10 @@ async fn setup_guide(State(app): State<Shared>) -> Json<SetupGuide> {
     Json(SetupGuide {
         endpoint: format!("{}/mcp", app.origin),
         instructions: vec![
-            "Install the desktop app and sign in with your own ChatGPT account. Open Settings and look for MCP servers. If you use a managed workspace, check that your administrator allows custom servers.".into(),
-            "Use your gallery key from the setup email. If you need a copy, request one below. It can edit every painting in this gallery. Keep it out of chats and screenshots.".into(),
+            "Install the ChatGPT Codex app and sign in with your own ChatGPT account. Open Settings and look for MCP servers. It may be under Plugins.".into(),
+            "You will need an API key to manage your website with AI.".into(),
             "In Settings, choose MCP servers, then Add server. Name it Gallery, choose Streamable HTTP and paste the server URL below.".into(),
-            "Under Headers, add X-API-Key as the name. Paste only the key from the email as its value. Save the server and choose Restart. Keep tool approvals enabled.".into(),
+            "Under Headers, add X-API-Key as the name. Paste only the key from the email as its value. Save the server and choose Restart.".into(),
             "Start a new local conversation. Type /mcp to check that Gallery is connected. Then try the request below. Review the result before approving changes or publishing.".into(),
         ],
     })
