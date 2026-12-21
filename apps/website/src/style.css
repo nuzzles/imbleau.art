@@ -625,8 +625,7 @@ textarea {
         grid-template-columns: minmax(0, 1fr);
     }
     .canvas img {
-        height: auto;
-        max-height: 55dvh;
+        height: min(82vw, 55dvh);
     }
     .details {
         padding: 24px;
