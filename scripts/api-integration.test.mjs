@@ -94,6 +94,8 @@ try {
                     "/health",
                     "/forgot",
                     "/gallery",
+                    "/gallery/profile",
+                    "/gallery/profile/portrait",
                     "/gallery/inquiries",
                     "/gallery/{id}",
                     "/gallery/{id}/preview",
@@ -182,7 +184,7 @@ try {
     const view = (path, method = "GET") =>
         fetch(origin + path, { method, headers: { Origin: browser, Cookie: cookie } })
     const image = "/draft/" + id + "/preview"
-    for (const path of ["/draft", image]) {
+    for (const path of ["/draft", image, "/draft/setup", "/draft/profile", "/draft/profile/portrait"]) {
         assert.equal((await fetch(origin + path, { headers: { Origin: browser } })).status, 401)
         assert.equal(
             (await fetch(origin + path, { headers: { Origin: "https://example.org", Cookie: cookie } })).status,
@@ -191,6 +193,52 @@ try {
     }
     for (const path of ["/paintings", "/whoami"]) assert.equal((await view(path)).status, 401)
     assert.equal((await view("/mcp", "POST")).status, 401)
+    const update = async (path, body, expected = 200, site = browser) => {
+        const res = await fetch(origin + path, {
+            method: "POST",
+            headers: { Origin: site, Cookie: cookie, "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+        })
+        assert.equal(res.status, expected, path)
+        if (res.ok) return res.json()
+    }
+    assert.equal(await (await view("/draft/session")).json(), true)
+    const guide = await (await view("/draft/setup")).json()
+    assert.equal(guide.endpoint, origin + "/mcp")
+    assert.equal(guide.instructions.length, 5)
+    assert.ok(!JSON.stringify(guide).includes(key))
+    await update("/draft/setup", { email: "visitor@example.org" }, 400)
+    const readBio = () => http("GET", "/gallery/profile", undefined, 200, false)
+    const before = await readBio()
+    const profile = await call("get_profile", {})
+    const edit = {
+        revision: profile.revision,
+        headline: "Studio " + seq + " " + id,
+        summary: "First paragraph.\n\nSecond paragraph.",
+        image_base64: png.toString("base64"),
+    }
+    await update("/draft/profile", edit, 403, "https://example.org")
+    await update("/draft/profile", { ...edit, headline: " " }, 400)
+    await update("/draft/profile", { ...edit, image_base64: "bad" }, 400)
+    const saved = await update("/draft/profile", edit)
+    assert.equal(saved.has_draft, true)
+    assert.equal(saved.profile.headline, edit.headline)
+    assert.equal(saved.profile.has_portrait, true)
+    assert.deepEqual(await readBio(), before)
+    if (!before.has_portrait) await http("GET", "/gallery/profile/portrait", undefined, 404, false)
+    assert.equal((await view("/draft/profile/portrait")).status, 200)
+    assert.deepEqual(await (await view("/draft/profile")).json(), saved)
+    await update("/draft/profile", edit, 409)
+    await update("/draft/profile/decision", { revision: profile.revision, action: "publish" }, 409)
+    const approved = await update("/draft/profile/decision", { revision: saved.revision, action: "publish" })
+    assert.equal(approved.has_draft, false)
+    assert.deepEqual(await readBio(), saved.profile)
+    assert.equal((await http("GET", "/gallery/profile/portrait", undefined, 200, false)).readUInt16BE(), 0xffd8)
+    const changed = await call("edit_profile", { revision: approved.revision, headline: "Unpublished" })
+    assert.equal(changed.profile.summary, edit.summary)
+    assert.equal(changed.profile.has_portrait, true)
+    const discarded = await call("decide_profile", { revision: changed.revision, action: "discard" })
+    assert.deepEqual(discarded, { ...approved, revision: changed.revision + 1 })
     const page = await view("/draft")
     assert.equal(page.headers.get("cache-control"), "private, no-store")
     assert.match(page.headers.get("x-robots-tag"), /noindex/)
@@ -234,15 +282,34 @@ try {
         details: { ...draft.details, availability: "sold" },
     })
     assert.equal(sold.details.availability, "sold")
+    await http("POST", "/gallery/inquiries", inquiry, 404, false)
     assert.equal((await call("edit_painting", { id, revision: 5, visibility: "archived" })).visibility, "archived")
     assert.ok(!(await works()).some((p) => p.id === id))
     await http("GET", publicWork, undefined, 404, false)
     await http("GET", publicPhoto, undefined, 404, false)
     await http("POST", "/gallery/inquiries", inquiry, 404, false)
-    assert.equal((await view(image)).status, 404)
-    assert.ok(!(await (await view("/draft")).json()).some((p) => p.id === id))
+    assert.equal((await view(image)).status, 200)
+    const deleted = (await (await view("/draft")).json()).find((p) => p.id === id)
+    assert.equal(deleted.visibility, "archived")
+    const status = (revision, action, expected) => update("/draft/status", { revision, id, action }, expected)
+    await status(deleted.revision, "sell", 400)
+    const restored = await status(deleted.revision, "restore")
+    assert.equal(restored.visibility, "draft")
+    await http("GET", publicWork, undefined, 404, false)
+    await status(deleted.revision, "restore", 409)
+    const unsold = await status(restored.revision, "undo_sale")
+    const sale = await call("change_status", { revision: unsold.revision, id, action: "sell" })
+    assert.equal(sale.details.availability, "sold")
+    assert.equal(sale.visibility, "draft")
+    assert.deepEqual((await status(sale.revision, "undo_sale")).details, unsold.details)
+    assert.equal((await status(sale.revision + 1, "delete")).visibility, "archived")
     assert.equal((await view("/draft/logout", "POST")).status, 204)
     assert.equal((await view("/draft")).status, 401)
+    assert.equal(await (await view("/draft/session")).json(), false)
+    await status(deleted.revision, "restore", 401)
+    await update("/draft/profile", edit, 401)
+    await update("/draft/setup", { email: "visitor@example.org" }, 401)
+    assert.equal((await view("/draft/setup")).status, 401)
     assert.ok(Array.isArray(await call("list_paintings", {})))
     await http("GET", "/paintings/private-path-marker?query-marker", undefined, 404)
     await sleep(100)

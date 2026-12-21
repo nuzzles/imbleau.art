@@ -9,7 +9,7 @@ export function Inquiry({ site, work }: { site: Gallery; work?: Work }) {
             <div role="status" className="message">
                 <Check size={32} />
                 <h2 id="dialog-title">Thank you</h2>
-                <p>Your message is on its way to Roselynn.</p>
+                <p>Your message is on its way to RoseLynn.</p>
             </div>
         )
     return (
@@ -27,7 +27,7 @@ export function Inquiry({ site, work }: { site: Gallery; work?: Work }) {
                 }
             }}
         >
-            <h2 id="dialog-title">{work ? "Artwork inquiry" : "Contact Roselynn"}</h2>
+            <h2 id="dialog-title">{work ? "Artwork inquiry" : "Contact RoseLynn"}</h2>
             {work && (
                 <>
                     <p>

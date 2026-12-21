@@ -16,7 +16,7 @@ export function SignIn({ site, expired }: { site: Gallery; expired: boolean }) {
                 <div role="status" className="confirmation">
                     <MailCheck size={32} />
                     <h1>Check your email</h1>
-                    <p>Open the link in your email to see your paintings. It works once and expires in 15 minutes.</p>
+                    <p>Open the link in your email to manage your gallery. It works once and expires in 15 minutes.</p>
                     <button onClick={() => setSent(false)}>Use another email address</button>
                 </div>
             ) : (
@@ -43,8 +43,8 @@ export function SignIn({ site, expired }: { site: Gallery; expired: boolean }) {
                     }}
                 >
                     <LockKeyhole size={28} />
-                    <h1>Private gallery</h1>
-                    <p>Enter your imbleau.com or imbleau.art email address to view your paintings and drafts.</p>
+                    <h1>Gallery admin</h1>
+                    <p>Enter your imbleau.com or imbleau.art email address to manage your paintings and About page.</p>
                     <label>
                         Email address
                         <input

@@ -1,4 +1,18 @@
 import {
+    adminProfile,
+    publicProfile,
+    saveProfile,
+    decideProfile,
+    changeStatus,
+    signedIn,
+    setupGuide,
+    emailSetup,
+    type ProfilePreview,
+    type ProfileEdit,
+    type ProfileDecision,
+    type StatusChange,
+    type AdminPortraitData,
+    type PublicPortraitData,
     draftCatalog,
     exchange,
     galleryCatalog,
@@ -16,33 +30,59 @@ export type { Work } from "./generated/api"
 export function gallery(host: string, preview = false) {
     const local = host === "localhost" || host === "127.0.0.1"
     const draft =
-        ["draft-dev.imbleau.art", "draft-stg.imbleau.art", "draft.imbleau.art"].includes(host) ||
+        ["admin-dev.imbleau.art", "admin-stg.imbleau.art", "admin.imbleau.art"].includes(host) ||
         (host === "localhost" && preview)
     const api = local
         ? import.meta.env.VITE_LOCAL_API || "http://localhost:9000"
-        : ["imbleau.art", "draft.imbleau.art"].includes(host)
+        : ["imbleau.art", "admin.imbleau.art"].includes(host)
           ? "https://api.imbleau.art"
-          : ["stg.imbleau.art", "draft-stg.imbleau.art"].includes(host)
+          : ["stg.imbleau.art", "admin-stg.imbleau.art"].includes(host)
             ? "https://api-stg.imbleau.art"
             : "https://api-dev.imbleau.art"
     const client = createClient({ baseUrl: api, credentials: draft ? "include" : "omit", redirect: "error" })
-    client.interceptors.error.use((_, response) => new Error(response?.status === 401 ? "locked" : "unavailable"))
+    client.interceptors.error.use(
+        (_, response) =>
+            new Error(response?.status === 401 ? "locked" : response?.status === 409 ? "conflict" : "unavailable")
+    )
     const options = { client, throwOnError: true } as const
     const catalog = draft ? draftCatalog : galleryCatalog
 
     return {
+        adminUrl: local ? "/?draft" : api.replace("https://api", "https://admin") + "/",
+        async authorize(token: string | null) {
+            if (!draft) return
+            if (token) await exchange({ ...options, body: { token } })
+            else if (!(await signedIn(options)).data) throw new Error("locked")
+        },
+        async profile(): Promise<ProfilePreview> {
+            if (draft) return (await adminProfile(options)).data
+            return { profile: (await publicProfile(options)).data, has_draft: false, revision: 0 }
+        },
+        portrait: () =>
+            draft
+                ? client.buildUrl<AdminPortraitData>({ url: "/draft/profile/portrait" })
+                : client.buildUrl<PublicPortraitData>({ url: "/gallery/profile/portrait" }),
+        saveProfile: async (body: ProfileEdit) => (await saveProfile({ ...options, body })).data,
+        decideProfile: async (body: ProfileDecision) => (await decideProfile({ ...options, body })).data,
+        changeStatus: async (body: StatusChange) => (await changeStatus({ ...options, body })).data,
+        guide: async () => (await setupGuide(options)).data,
+        requestKey: async (email: string) => (await emailSetup({ client, body: { email } })).response?.status,
         draft,
         localPreview: draft && host === "localhost",
-        image: ({ id }: Work) =>
+        image: ({ id }: Work, thumbnail?: boolean) =>
             draft
-                ? client.buildUrl<DraftImageData>({ url: "/draft/{id}/preview", path: { id } })
-                : client.buildUrl<GalleryImageData>({ url: "/gallery/{id}/preview", path: { id } }),
+                ? client.buildUrl<DraftImageData>({ url: "/draft/{id}/preview", path: { id }, query: { thumbnail } })
+                : client.buildUrl<GalleryImageData>({
+                      url: "/gallery/{id}/preview",
+                      path: { id },
+                      query: { thumbnail },
+                  }),
         async requestLink(email: string) {
             const { response } = await requestDraftLink({ client, body: { email } })
             return response?.status
         },
         async load(token: string | null) {
-            if (draft && token) await exchange({ ...options, body: { token } })
+            if (draft && token) await this.authorize(token)
             const works: Work[] = []
             for (;;) {
                 const after = works.at(-1)?.id
@@ -78,6 +118,13 @@ export function gallery(host: string, preview = false) {
 
 export type Gallery = ReturnType<typeof gallery>
 
+export function heroSources(site: Gallery, work: Work) {
+    return {
+        srcSet: site.image(work, true) + " 720w, " + site.image(work) + " 1920w",
+        sizes: "(max-width: 680px) min(100vw, 400px), 100vw",
+    }
+}
+
 // Use the artist's height × width to favor wide paintings in the panorama.
 function ratio({ details }: Work) {
     const values = details.dimensions?.match(/\d+(?:\.\d+)?/g)
@@ -94,7 +141,7 @@ export function label({ details }: Work) {
 
 export function status({ details: d }: Work) {
     if (d.availability === "gallery") return d.gallery_name ? "At " + d.gallery_name : "Offered through a gallery"
-    if (d.availability === "available" && d.price_usd_cents)
+    if ((d.availability === "available" || d.availability === "on_request") && d.price_usd_cents)
         return new Intl.NumberFormat("en-US", {
             style: "currency",
             currency: "USD",
@@ -107,4 +154,12 @@ export function status({ details: d }: Work) {
         reserved: "Reserved",
         on_request: "Price on request",
     }[d.availability]
+}
+
+export function failure(error: unknown) {
+    if (error instanceof Error && error.message === "conflict")
+        return "Someone saved a change. Refresh the page to see the latest version before editing."
+    if (error instanceof Error && error.message === "locked")
+        return "Your session expired. Refresh the page and sign in again."
+    return "We couldn’t save this change. Check your details and try again."
 }

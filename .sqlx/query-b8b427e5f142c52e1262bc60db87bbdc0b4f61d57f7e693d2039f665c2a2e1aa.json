@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT revision, published, draft FROM artist_profile WHERE id = 1;\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "artist_profile",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "published",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_profile",
+            "name": "published"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "draft",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_profile",
+            "name": "draft"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "b8b427e5f142c52e1262bc60db87bbdc0b4f61d57f7e693d2039f665c2a2e1aa"
+}

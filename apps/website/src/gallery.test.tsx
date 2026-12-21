@@ -9,6 +9,11 @@ const painting: Work = {
     visibility: "published",
     details: { title: "Harbor", medium: "Oil", dimensions: '10" x 20"', availability: "on_request" },
 }
+const profile = {
+    profile: { has_portrait: false, headline: "About the artist", summary: "Painter." },
+    revision: 1,
+    has_draft: false,
+}
 const draft: Work = {
     id: "study",
     visibility: "draft",
@@ -39,7 +44,7 @@ test("public gallery provides contact and an uncropped detail view", () => {
     expect(renderToStaticMarkup(<Portfolio site={site} works={[]} />)).toContain("opening soon")
 })
 test("private gallery includes drafts, omits inquiries and never asks for the key", () => {
-    const site = gallery("draft-dev.imbleau.art")
+    const site = gallery("admin-dev.imbleau.art")
     const page = renderToStaticMarkup(<Portfolio site={site} works={[painting, draft]} initial={draft.id} />)
     expect(page).toMatch(/crossorigin="use-credentials"/i)
     expect(page).toContain("Studies")
@@ -59,7 +64,7 @@ test("exchanges the handoff only on draft and follows the last visible cursor", 
         .mockResolvedValueOnce(Response.json(Array(50).fill(draft)))
         .mockResolvedValueOnce(Response.json([painting]))
     vi.stubGlobal("fetch", fetch)
-    expect(await gallery("draft-dev.imbleau.art").load("sample")).toHaveLength(51)
+    expect(await gallery("admin-dev.imbleau.art").load("sample")).toHaveLength(51)
     const exchange = fetch.mock.calls[0][0] as Request
     expect(exchange.url).toBe("https://api-dev.imbleau.art/draft/session")
     expect(exchange.method).toBe("POST")
@@ -78,7 +83,7 @@ test("exchanges the handoff only on draft and follows the last visible cursor", 
 test("shows the sign-in instructions for expired sessions and handles sign-out", async () => {
     const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 401 }))
     vi.stubGlobal("fetch", fetch)
-    const site = gallery("draft-dev.imbleau.art")
+    const site = gallery("admin-dev.imbleau.art")
     await expect(site.load(null)).rejects.toThrow("locked")
     fetch.mockResolvedValueOnce(new Response(null, { status: 204 }))
     await site.logout()
@@ -96,7 +101,7 @@ test("retries a busy gateway during sign-out and stops on a permanent error", as
         .mockResolvedValueOnce(new Response(null, { status: 204 }))
         .mockResolvedValueOnce(new Response(null, { status: 403 }))
     vi.stubGlobal("fetch", fetch)
-    const site = gallery("draft-dev.imbleau.art")
+    const site = gallery("admin-dev.imbleau.art")
     const signingOut = site.logout()
     await vi.runAllTimersAsync()
     await signingOut
@@ -132,15 +137,15 @@ test("uses wide features and formats supplied prices and measurements", () => {
 test("moves the biography to About and keeps the shared footer on both pages", () => {
     const site = gallery("imbleau.art")
     const home = renderToStaticMarkup(<Portfolio site={site} works={[painting]} />)
-    const about = renderToStaticMarkup(<Portfolio site={site} works={[]} about />)
+    const about = renderToStaticMarkup(<Portfolio site={site} works={[]} profile={profile} about />)
     expect(home).not.toMatch(/About the artist|Publication status|class="badge/)
     expect(home).toContain('href="/about"')
     expect(about).toContain('href="/about" aria-current="page"')
-    expect(about).toContain("<h1>About the artist</h1>")
+    expect(about).toContain("About the artist</h1>")
     expect(about).not.toMatch(/opening soon|Featured paintings/)
     for (const page of [home, about]) {
         expect(page).toContain("To the top")
-        expect(page).toContain("Contact Roselynn")
+        expect(page).toContain("Contact RoseLynn")
         expect(page).toContain("All rights reserved.")
         expect(page).toContain("Instagram")
         expect(page).toContain("Facebook")
@@ -157,7 +162,7 @@ test("marks the featured work, every thumbnail and the open preview in the priva
     expect(page.match(/>Draft<\/span>/g)).toHaveLength(2)
     expect(page.match(/>Published<\/span>/g)).toHaveLength(2)
     expect(page).toContain('href="/about?draft"')
-    const about = renderToStaticMarkup(<Portfolio site={site} works={[draft]} about />)
+    const about = renderToStaticMarkup(<Portfolio site={site} works={[draft]} profile={profile} about />)
     expect(about).toContain('href="/?draft"')
     expect(about).toContain("Sign out")
     expect(about).not.toMatch(/Contact|Publication status|Study/)
@@ -167,7 +172,7 @@ test("keeps sign-in links and private reads on the matching API", async () => {
     const fetch = vi.fn().mockImplementation(async () => new Response(null, { status: 202 }))
     vi.stubGlobal("fetch", fetch)
     for (const suffix of ["-dev", "-stg", ""]) {
-        const site = gallery("draft" + suffix + ".imbleau.art")
+        const site = gallery("admin" + suffix + ".imbleau.art")
         const api = "https://api" + suffix + ".imbleau.art"
         expect(site.draft).toBe(true)
         expect(site.image(draft)).toBe(api + "/draft/study/preview")
@@ -180,5 +185,30 @@ test("keeps sign-in links and private reads on the matching API", async () => {
         expect(await request.json()).toEqual({ email })
     }
     fetch.mockResolvedValueOnce(new Response(null, { status: 429 }))
-    expect(await gallery("draft.imbleau.art").requestLink("test@example.org")).toBe(429)
+    expect(await gallery("admin.imbleau.art").requestLink("test@example.org")).toBe(429)
+})
+
+test("shows the price alongside the medium, isolates deleted work and distinguishes sold from published", () => {
+    const priced = {
+        ...painting,
+        details: { ...painting.details, price_usd_cents: 120000, availability: "available" as const },
+    }
+    const sold = {
+        ...painting,
+        id: "sold",
+        details: { ...painting.details, title: "Evening", availability: "sold" as const },
+    }
+    const deleted = { ...draft, visibility: "archived" as const }
+    const html = renderToStaticMarkup(<Portfolio site={gallery("admin.imbleau.art")} works={[priced, sold, deleted]} />)
+    for (const text of ["$1,200", "Sold 1", "Published 2", "All 2", "Deleted 1", "MCP setup"])
+        expect(html).toContain(text)
+    expect(html).not.toContain("Study")
+})
+test("links to the matching admin site without sharing a key", () => {
+    for (const env of ["dev", "stg", ""]) {
+        const site = gallery((env ? env + "." : "") + "imbleau.art")
+        const html = renderToStaticMarkup(<Portfolio site={site} works={[painting]} />)
+        expect(html).toContain('href="https://admin' + (env ? "-" + env : "") + '.imbleau.art/"')
+        expect(html).not.toMatch(/MCP setup|Edit profile/)
+    }
 })

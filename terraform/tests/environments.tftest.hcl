@@ -15,13 +15,15 @@ run "dev" {
 
   assert {
     condition = (
+      strcontains(aws_cloudfront_function.mirror_request.code, "/admin.html") &&
+      strcontains(aws_cloudfront_function.mirror_request.code, "/about.html") &&
       output.website_url == "https://dev.imbleau.art" &&
       aws_s3_bucket.site.bucket == "imbleau-art-123456789012-dev" &&
       local.sender == "gallery-dev@${local.zone_name}" &&
       cloudflare_dns_record.site.proxied &&
       !cloudflare_dns_record.certificate_validation.proxied &&
-      contains(aws_cloudfront_distribution.site.aliases, "draft-dev.imbleau.art") &&
-      contains(aws_acm_certificate.site.subject_alternative_names, "draft-dev.imbleau.art") &&
+      contains(aws_cloudfront_distribution.site.aliases, "admin-dev.imbleau.art") &&
+      contains(aws_acm_certificate.site.subject_alternative_names, "admin-dev.imbleau.art") &&
       !cloudflare_dns_record.draft[0].proxied
     )
     error_message = "Development needs its own bucket, proxied hostname and DNS-only certificate validation."
@@ -34,9 +36,9 @@ run "stg" {
 
   assert {
     condition = (
-      output.draft_url == "https://draft-stg.imbleau.art" &&
-      contains(aws_cloudfront_distribution.site.aliases, "draft-stg.imbleau.art") &&
-      contains(aws_acm_certificate.site.subject_alternative_names, "draft-stg.imbleau.art") &&
+      output.admin_url == "https://admin-stg.imbleau.art" &&
+      contains(aws_cloudfront_distribution.site.aliases, "admin-stg.imbleau.art") &&
+      contains(aws_acm_certificate.site.subject_alternative_names, "admin-stg.imbleau.art") &&
       !cloudflare_dns_record.draft[0].proxied &&
       output.website_url == "https://stg.imbleau.art" &&
       aws_s3_bucket.site.bucket == "imbleau-art-123456789012-stg" &&
@@ -53,14 +55,14 @@ run "prod" {
 
   assert {
     condition = (
-      output.draft_url == "https://draft.imbleau.art" &&
-      contains(aws_cloudfront_distribution.site.aliases, "draft.imbleau.art") &&
-      contains(aws_acm_certificate.site.subject_alternative_names, "draft.imbleau.art") &&
+      output.admin_url == "https://admin.imbleau.art" &&
+      contains(aws_cloudfront_distribution.site.aliases, "admin.imbleau.art") &&
+      contains(aws_acm_certificate.site.subject_alternative_names, "admin.imbleau.art") &&
       !cloudflare_dns_record.draft[0].proxied &&
       output.website_url == "https://imbleau.art" &&
       aws_s3_bucket.site.bucket == "imbleau-art-123456789012-prod" &&
       local.sender == "gallery@${local.zone_name}" &&
-      strcontains(aws_cloudfront_function.mirror_request[0].code, "Disallow: /") &&
+      strcontains(aws_cloudfront_function.mirror_request.code, "Disallow: /") &&
       strcontains(aws_cloudfront_function.mirror_response[0].code, "noindex") &&
       !cloudflare_dns_record.site.proxied &&
       aws_acm_certificate.site.domain_name == "imbleau.art" &&

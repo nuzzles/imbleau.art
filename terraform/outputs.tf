@@ -18,7 +18,7 @@ output "distribution_domain_name" {
   value       = aws_cloudfront_distribution.site.domain_name
 }
 
-output "draft_url" {
+output "admin_url" {
   description = "Private preview for this environment."
-  value       = "https://${local.draft_host}"
+  value       = "https://${local.admin_host}"
 }

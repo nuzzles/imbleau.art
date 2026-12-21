@@ -4,7 +4,15 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+export type Action = 'sell' | 'undo_sale' | 'delete' | 'restore';
+
 export type Availability = 'available' | 'on_request' | 'sold' | 'reserved' | 'gallery' | 'private';
+
+export type Biography = {
+    has_portrait: boolean;
+    headline: string;
+    summary: string;
+};
 
 export type Change = {
     details?: Details | null;
@@ -19,6 +27,8 @@ export type Change = {
     revision: number;
     visibility?: Visibility | null;
 };
+
+export type Decision = 'publish' | 'discard';
 
 export type Details = {
     alt_text?: string | null;
@@ -54,19 +64,54 @@ export type Painting = {
     details: Details;
     id: string;
     photo_id?: string | null;
+    previous_availability?: Availability | null;
     revision: number;
     visibility: Visibility;
+};
+
+export type ProfileDecision = {
+    action: Decision;
+    revision: number;
+};
+
+export type ProfileEdit = {
+    headline?: string | null;
+    /**
+     * Optional JPEG, PNG or WebP up to 4 MiB. Omit to keep the existing portrait.
+     */
+    image_base64?: string | null;
+    revision: number;
+    summary?: string | null;
+};
+
+export type ProfilePreview = {
+    has_draft: boolean;
+    profile: Biography;
+    revision: number;
 };
 
 export type Recovery = {
     email: string;
 };
 
+export type SetupGuide = {
+    endpoint: string;
+    instructions: Array<string>;
+};
+
+export type StatusChange = {
+    action: Action;
+    id: string;
+    revision: number;
+};
+
 export type Visibility = 'draft' | 'published' | 'archived';
 
 export type Work = {
     details: Details;
+    has_photo?: boolean | null;
     id: string;
+    revision?: number | null;
     visibility: Visibility;
 };
 
@@ -114,6 +159,111 @@ export type LogoutResponses = {
 
 export type LogoutResponse = LogoutResponses[keyof LogoutResponses];
 
+export type AdminProfileData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/draft/profile';
+};
+
+export type AdminProfileResponses = {
+    /**
+     * Latest biography, including unpublished changes
+     */
+    200: ProfilePreview;
+};
+
+export type AdminProfileResponse = AdminProfileResponses[keyof AdminProfileResponses];
+
+export type SaveProfileData = {
+    body: ProfileEdit;
+    path?: never;
+    query?: never;
+    url: '/draft/profile';
+};
+
+export type SaveProfileErrors = {
+    /**
+     * Invalid biography or portrait
+     */
+    400: unknown;
+    /**
+     * Stale revision
+     */
+    409: unknown;
+};
+
+export type SaveProfileResponses = {
+    /**
+     * Draft saved
+     */
+    200: ProfilePreview;
+};
+
+export type SaveProfileResponse = SaveProfileResponses[keyof SaveProfileResponses];
+
+export type DecideProfileData = {
+    body: ProfileDecision;
+    path?: never;
+    query?: never;
+    url: '/draft/profile/decision';
+};
+
+export type DecideProfileErrors = {
+    /**
+     * Stale revision
+     */
+    409: unknown;
+};
+
+export type DecideProfileResponses = {
+    /**
+     * Changes published or discarded
+     */
+    200: ProfilePreview;
+};
+
+export type DecideProfileResponse = DecideProfileResponses[keyof DecideProfileResponses];
+
+export type AdminPortraitData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/draft/profile/portrait';
+};
+
+export type AdminPortraitErrors = {
+    /**
+     * Use default portrait
+     */
+    404: unknown;
+};
+
+export type AdminPortraitResponses = {
+    /**
+     * Portrait preview
+     */
+    200: Blob | File;
+};
+
+export type AdminPortraitResponse = AdminPortraitResponses[keyof AdminPortraitResponses];
+
+export type SignedInData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/draft/session';
+};
+
+export type SignedInResponses = {
+    /**
+     * Active admin session
+     */
+    200: boolean;
+};
+
+export type SignedInResponse = SignedInResponses[keyof SignedInResponses];
+
 export type ExchangeData = {
     body: Handoff;
     path?: never;
@@ -136,6 +286,47 @@ export type ExchangeResponses = {
 };
 
 export type ExchangeResponse = ExchangeResponses[keyof ExchangeResponses];
+
+export type SetupGuideData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/draft/setup';
+};
+
+export type SetupGuideResponses = {
+    /**
+     * Private setup instructions
+     */
+    200: SetupGuide;
+};
+
+export type SetupGuideResponse = SetupGuideResponses[keyof SetupGuideResponses];
+
+export type EmailSetupData = {
+    body: Recovery;
+    path?: never;
+    query?: never;
+    url: '/draft/setup';
+};
+
+export type EmailSetupErrors = {
+    /**
+     * Ineligible address
+     */
+    400: unknown;
+    /**
+     * Please wait
+     */
+    429: unknown;
+};
+
+export type EmailSetupResponses = {
+    /**
+     * Accepted
+     */
+    202: unknown;
+};
 
 export type RequestDraftLinkData = {
     body: Recovery;
@@ -166,6 +357,29 @@ export type RequestDraftLinkResponses = {
     202: unknown;
 };
 
+export type ChangeStatusData = {
+    body: StatusChange;
+    path?: never;
+    query?: never;
+    url: '/draft/status';
+};
+
+export type ChangeStatusErrors = {
+    /**
+     * Stale revision
+     */
+    409: unknown;
+};
+
+export type ChangeStatusResponses = {
+    /**
+     * Updated work
+     */
+    200: Work;
+};
+
+export type ChangeStatusResponse = ChangeStatusResponses[keyof ChangeStatusResponses];
+
 export type DraftImageData = {
     body?: never;
     path: {
@@ -174,7 +388,12 @@ export type DraftImageData = {
          */
         id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Resize for the gallery grid
+         */
+        thumbnail?: boolean;
+    };
     url: '/draft/{id}/preview';
 };
 
@@ -269,6 +488,45 @@ export type InquireResponses = {
     202: unknown;
 };
 
+export type PublicProfileData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/gallery/profile';
+};
+
+export type PublicProfileResponses = {
+    /**
+     * Published biography
+     */
+    200: Biography;
+};
+
+export type PublicProfileResponse = PublicProfileResponses[keyof PublicProfileResponses];
+
+export type PublicPortraitData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/gallery/profile/portrait';
+};
+
+export type PublicPortraitErrors = {
+    /**
+     * Use default portrait
+     */
+    404: unknown;
+};
+
+export type PublicPortraitResponses = {
+    /**
+     * Published portrait
+     */
+    200: Blob | File;
+};
+
+export type PublicPortraitResponse = PublicPortraitResponses[keyof PublicPortraitResponses];
+
 export type GalleryWorkData = {
     body?: never;
     path: {
@@ -305,7 +563,12 @@ export type GalleryImageData = {
          */
         id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Resize for the gallery grid
+         */
+        thumbnail?: boolean;
+    };
     url: '/gallery/{id}/preview';
 };
 

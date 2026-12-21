@@ -45,6 +45,8 @@ pub struct Painting {
     pub visibility: Visibility,
     pub details: Details,
     pub photo_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_availability: Option<Availability>,
 }
 
 #[derive(utoipa::ToSchema, Deserialize, JsonSchema)]
@@ -72,6 +74,23 @@ pub struct Selection {
 pub struct Page {
     /// Use the last ID returned to request the next page.
     pub after: Option<String>,
+}
+
+#[derive(utoipa::ToSchema, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Action {
+    Sell,
+    UndoSale,
+    Delete,
+    Restore,
+}
+
+#[derive(utoipa::ToSchema, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatusChange {
+    id: String,
+    revision: i64,
+    action: Action,
 }
 
 impl Details {
@@ -111,6 +130,7 @@ impl App {
             visibility: Visibility::Draft,
             details,
             photo_id: None,
+            previous_availability: None,
         };
         self.db
             .insert_painting(&p.id, &serde_json::to_string(&p)?)
@@ -134,6 +154,9 @@ impl App {
         }
         if let Some(details) = change.details {
             details.validate()?;
+            if details.availability != Availability::Sold {
+                p.previous_availability = None;
+            }
             p.details = details;
         }
         if let Some(visibility) = change.visibility {
@@ -150,6 +173,40 @@ impl App {
             {
                 return Err(Error::Bad("Provide a price or choose on_request"));
             }
+        }
+        self.save(p).await
+    }
+
+    pub async fn change_status(&self, change: StatusChange) -> Result<Painting> {
+        let mut p = self.get(&change.id).await?;
+        if p.revision != change.revision {
+            return Err(Error::Conflict);
+        }
+        let deleted = p.visibility == Visibility::Archived;
+        match change.action {
+            Action::Delete if !deleted => p.visibility = Visibility::Archived,
+            Action::Restore if deleted => p.visibility = Visibility::Draft,
+            Action::Sell if !deleted && p.details.availability != Availability::Sold => {
+                p.previous_availability = Some(p.details.availability);
+                p.details.availability = Availability::Sold;
+            }
+            Action::UndoSale if !deleted && p.details.availability == Availability::Sold => {
+                let prior = p
+                    .previous_availability
+                    .take()
+                    .unwrap_or(Availability::OnRequest);
+                // Never republish a private work or invent an asking price on undo.
+                p.details.availability = match prior {
+                    Availability::Available if p.details.price_usd_cents.is_none() => {
+                        Availability::OnRequest
+                    }
+                    Availability::Private if p.visibility == Visibility::Published => {
+                        Availability::OnRequest
+                    }
+                    other => other,
+                };
+            }
+            _ => return Err(Error::Bad("This action is unavailable for this painting")),
         }
         self.save(p).await
     }

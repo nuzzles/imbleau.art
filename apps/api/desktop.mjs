@@ -81,7 +81,7 @@ async function choosePhoto() {
 
 // Keep the one-time URL out of the conversation on the artist's computer.
 async function openGallery(link) {
-    const origin = urls[ART_ENV].replace("https://api", "https://draft")
+    const origin = urls[ART_ENV].replace("https://api", "https://admin")
     if (
         typeof link !== "string" ||
         !link.startsWith(origin + "/") ||
@@ -110,6 +110,10 @@ async function handle(request) {
         request.params.name = "attach_photo"
         request.params.arguments = { id, revision, image_base64: await choosePhoto() }
     }
+    if (name === "edit_profile" && request.params.arguments.filename) {
+        const { filename, ...fields } = request.params.arguments
+        request.params.arguments = { ...fields, image_base64: await encode(filename) }
+    }
     if (name === "attach_photo") {
         const { id, revision, filename } = request.params.arguments
         request.params.arguments = { id, revision, image_base64: await encode(filename) }
@@ -133,7 +137,7 @@ async function handle(request) {
         return {
             jsonrpc: "2.0",
             id: request.id,
-            result: { content: [{ type: "text", text: "Opened the private gallery in your browser." }] },
+            result: { content: [{ type: "text", text: "Opened the gallery admin in your browser." }] },
         }
     }
     if (request.method === "tools/list" && message.result?.tools) {
@@ -142,7 +146,15 @@ async function handle(request) {
         const preview = message.result.tools.find((item) => item.name === "open_draft_gallery")
         if (preview && ART_ENV !== "local")
             preview.description =
-                "Open the read-only gallery in the artist’s browser. Pass a painting ID to preview that work. No email or key entry needed."
+                "Open the gallery admin in the artist’s browser. Pass a painting ID to preview that work. No email or key entry needed."
+        const profile = message.result.tools.find((item) => item.name === "edit_profile")
+        if (profile) {
+            delete profile.inputSchema.properties.image_base64
+            profile.inputSchema.properties.filename = {
+                type: "string",
+                description: "Portrait from list_local_photos, up to 4 MiB.",
+            }
+        }
         const tool = message.result.tools.find((item) => item.name === "attach_photo")
         if (tool) {
             tool.description = "Upload the artist's chosen photo from list_local_photos to a draft. Maximum 4 MiB."

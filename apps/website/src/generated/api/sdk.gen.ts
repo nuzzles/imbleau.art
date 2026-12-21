@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateData, CreateErrors, CreateResponses, DraftCatalogData, DraftCatalogErrors, DraftCatalogResponses, DraftImageData, DraftImageErrors, DraftImageResponses, EditData, EditErrors, EditResponses, ExchangeData, ExchangeErrors, ExchangeResponses, ForgotData, ForgotErrors, ForgotResponses, GalleryCatalogData, GalleryCatalogResponses, GalleryImageData, GalleryImageErrors, GalleryImageResponses, GalleryWorkData, GalleryWorkErrors, GalleryWorkResponses, HealthData, HealthResponses, InquireData, InquireErrors, InquireResponses, ListData, ListErrors, ListResponses, LogoutData, LogoutResponses, McpData, McpErrors, McpResponses, PreviewData, PreviewErrors, PreviewResponses, ReadData, ReadErrors, ReadResponses, RequestDraftLinkData, RequestDraftLinkErrors, RequestDraftLinkResponses, UploadData, UploadErrors, UploadResponses, WhoamiData, WhoamiErrors, WhoamiResponses } from './types.gen';
+import type { AdminPortraitData, AdminPortraitErrors, AdminPortraitResponses, AdminProfileData, AdminProfileResponses, ChangeStatusData, ChangeStatusErrors, ChangeStatusResponses, CreateData, CreateErrors, CreateResponses, DecideProfileData, DecideProfileErrors, DecideProfileResponses, DraftCatalogData, DraftCatalogErrors, DraftCatalogResponses, DraftImageData, DraftImageErrors, DraftImageResponses, EditData, EditErrors, EditResponses, EmailSetupData, EmailSetupErrors, EmailSetupResponses, ExchangeData, ExchangeErrors, ExchangeResponses, ForgotData, ForgotErrors, ForgotResponses, GalleryCatalogData, GalleryCatalogResponses, GalleryImageData, GalleryImageErrors, GalleryImageResponses, GalleryWorkData, GalleryWorkErrors, GalleryWorkResponses, HealthData, HealthResponses, InquireData, InquireErrors, InquireResponses, ListData, ListErrors, ListResponses, LogoutData, LogoutResponses, McpData, McpErrors, McpResponses, PreviewData, PreviewErrors, PreviewResponses, PublicPortraitData, PublicPortraitErrors, PublicPortraitResponses, PublicProfileData, PublicProfileResponses, ReadData, ReadErrors, ReadResponses, RequestDraftLinkData, RequestDraftLinkErrors, RequestDraftLinkResponses, SaveProfileData, SaveProfileErrors, SaveProfileResponses, SetupGuideData, SetupGuideResponses, SignedInData, SignedInResponses, UploadData, UploadErrors, UploadResponses, WhoamiData, WhoamiErrors, WhoamiResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -19,12 +19,12 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 };
 
 /**
- * Browse drafts and published works with photos.
+ * Browse all works including drafts and deleted paintings.
  */
 export const draftCatalog = <ThrowOnError extends boolean = false>(options?: Options<DraftCatalogData, ThrowOnError>) => (options?.client ?? client).get<DraftCatalogResponses, DraftCatalogErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: '__Host-gallery_view',
+            name: '__Host-gallery_admin',
             type: 'apiKey'
         }],
     url: '/draft',
@@ -32,20 +32,73 @@ export const draftCatalog = <ThrowOnError extends boolean = false>(options?: Opt
 });
 
 /**
- * Revoke the current read-only session.
+ * Revoke the current admin session.
  */
 export const logout = <ThrowOnError extends boolean = false>(options?: Options<LogoutData, ThrowOnError>) => (options?.client ?? client).post<LogoutResponses, unknown, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: '__Host-gallery_view',
+            name: '__Host-gallery_admin',
             type: 'apiKey'
         }],
     url: '/draft/logout',
     ...options
 });
 
+export const adminProfile = <ThrowOnError extends boolean = false>(options?: Options<AdminProfileData, ThrowOnError>) => (options?.client ?? client).get<AdminProfileResponses, unknown, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-gallery_admin',
+            type: 'apiKey'
+        }],
+    url: '/draft/profile',
+    ...options
+});
+
+export const saveProfile = <ThrowOnError extends boolean = false>(options: Options<SaveProfileData, ThrowOnError>) => (options.client ?? client).post<SaveProfileResponses, SaveProfileErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-gallery_admin',
+            type: 'apiKey'
+        }],
+    url: '/draft/profile',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+export const decideProfile = <ThrowOnError extends boolean = false>(options: Options<DecideProfileData, ThrowOnError>) => (options.client ?? client).post<DecideProfileResponses, DecideProfileErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-gallery_admin',
+            type: 'apiKey'
+        }],
+    url: '/draft/profile/decision',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+export const adminPortrait = <ThrowOnError extends boolean = false>(options?: Options<AdminPortraitData, ThrowOnError>) => (options?.client ?? client).get<AdminPortraitResponses, AdminPortraitErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-gallery_admin',
+            type: 'apiKey'
+        }],
+    url: '/draft/profile/portrait',
+    ...options
+});
+
 /**
- * Exchange a single-use email or MCP link for a read-only browser session.
+ * Check whether to show the admin sign-in form without triggering a failed catalog request.
+ */
+export const signedIn = <ThrowOnError extends boolean = false>(options?: Options<SignedInData, ThrowOnError>) => (options?.client ?? client).get<SignedInResponses, unknown, ThrowOnError>({ url: '/draft/session', ...options });
+
+/**
+ * Exchange a single-use email or MCP link for an admin browser session.
  */
 export const exchange = <ThrowOnError extends boolean = false>(options: Options<ExchangeData, ThrowOnError>) => (options.client ?? client).post<ExchangeResponses, ExchangeErrors, ThrowOnError>({
     url: '/draft/session',
@@ -57,10 +110,54 @@ export const exchange = <ThrowOnError extends boolean = false>(options: Options<
 });
 
 /**
- * Send a read-only, single-use preview link to an imbleau.com or imbleau.art mailbox.
+ * Return the Codex Desktop guide for this gallery. Keys only travel via email.
+ */
+export const setupGuide = <ThrowOnError extends boolean = false>(options?: Options<SetupGuideData, ThrowOnError>) => (options?.client ?? client).get<SetupGuideResponses, unknown, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-gallery_admin',
+            type: 'apiKey'
+        }],
+    url: '/draft/setup',
+    ...options
+});
+
+export const emailSetup = <ThrowOnError extends boolean = false>(options: Options<EmailSetupData, ThrowOnError>) => (options.client ?? client).post<EmailSetupResponses, EmailSetupErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-gallery_admin',
+            type: 'apiKey'
+        }],
+    url: '/draft/setup',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Send an admin, single-use preview link to an imbleau.com or imbleau.art mailbox.
  */
 export const requestDraftLink = <ThrowOnError extends boolean = false>(options: Options<RequestDraftLinkData, ThrowOnError>) => (options.client ?? client).post<RequestDraftLinkResponses, RequestDraftLinkErrors, ThrowOnError>({
     url: '/draft/sign-in',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Mark a painting sold, undo a sale, move it to Deleted or restore it as a draft.
+ */
+export const changeStatus = <ThrowOnError extends boolean = false>(options: Options<ChangeStatusData, ThrowOnError>) => (options.client ?? client).post<ChangeStatusResponses, ChangeStatusErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-gallery_admin',
+            type: 'apiKey'
+        }],
+    url: '/draft/status',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -74,7 +171,7 @@ export const requestDraftLink = <ThrowOnError extends boolean = false>(options: 
 export const draftImage = <ThrowOnError extends boolean = false>(options: Options<DraftImageData, ThrowOnError>) => (options.client ?? client).get<DraftImageResponses, DraftImageErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: '__Host-gallery_view',
+            name: '__Host-gallery_admin',
             type: 'apiKey'
         }],
     url: '/draft/{id}/preview',
@@ -111,6 +208,10 @@ export const inquire = <ThrowOnError extends boolean = false>(options: Options<I
         ...options.headers
     }
 });
+
+export const publicProfile = <ThrowOnError extends boolean = false>(options?: Options<PublicProfileData, ThrowOnError>) => (options?.client ?? client).get<PublicProfileResponses, unknown, ThrowOnError>({ url: '/gallery/profile', ...options });
+
+export const publicPortrait = <ThrowOnError extends boolean = false>(options?: Options<PublicPortraitData, ThrowOnError>) => (options?.client ?? client).get<PublicPortraitResponses, PublicPortraitErrors, ThrowOnError>({ url: '/gallery/profile/portrait', ...options });
 
 /**
  * Read a published work without revision or storage metadata.

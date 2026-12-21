@@ -121,22 +121,23 @@ Terraform variable and Lambda environment setting and is present in encrypted
 state. Keep state, plans and Lambda configuration private. The site never
 receives the address. SES accepts only the existing family domains as recipients.
 
-Each distribution has a DNS-only mirror alias covered by its certificate.
-Use `draft-dev.imbleau.art`, `draft-stg.imbleau.art` and `draft.imbleau.art`
-for dev, staging and production respectively. Deploy dev first to release the
-former dev alias before promoting to production. Each mirror reads its own
+Each distribution has a DNS-only admin alias covered by its certificate.
+Use `admin-dev.imbleau.art`, `admin-stg.imbleau.art` and `admin.imbleau.art`
+for dev, staging and production respectively. Each admin site reads its own
 environment’s data. No draft records are packaged in the static site.
 
 Dev and staging block crawlers for the entire distribution. In production,
 CloudFront Functions serve a restrictive robots.txt and set the noindex
-header for the draft hostname only. Keep query strings out of access logging.
+header for the admin hostname only. Keep query strings out of access logging.
 CloudFront excludes the code from the cache key and origin request and sends
 a no-referrer policy.
 
-The [private preview](../apps/api/README.md#private-preview) accepts an MCP
+The [admin site](../apps/api/README.md#gallery-admin) accepts an MCP
 handoff or a one-time link sent by `POST /draft/sign-in`. This route checks
-the mirror origin and uses the same domain rules and SES identities as
-`/forgot`. A separate 15-minute mailbox cooldown applies to viewing links.
-Both email routes share a 30-second global limit. The viewing route returns
+the admin origin and uses the same domain rules and SES identities as
+`/forgot`. A separate 15-minute mailbox cooldown applies to admin links.
+Both email routes share a 30-second global limit. The sign-in route returns
 400 for invalid addresses, 429 while limited and 202 on SES acceptance.
+Both methods issue eight-hour editing sessions. The admin setup guide at `/mcp`
+requires a session and uses the same email restrictions for key delivery.
 Local development validates addresses without sending mail.
