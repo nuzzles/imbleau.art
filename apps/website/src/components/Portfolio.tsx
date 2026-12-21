@@ -91,7 +91,7 @@ function Painting({
 
 function Arrows({ index, count, move }: { index: number; count: number; move: (delta: number) => void }) {
     if (count < 2) return null
-    const pad = (n: number) => String(n).padStart(2, "0")
+    const pad = (n: number) => String(n).padStart(Math.max(2, String(count).length), "0")
     return (
         <div className="controls">
             <span aria-live="polite">
@@ -246,44 +246,45 @@ function Modal({
                 <X />
             </button>
             {overlay.kind === "view" ? (
-                <div className="viewer">
-                    <div className="canvas" aria-live="polite">
-                        {site.draft && <Badge work={overlay.work} />}
-                        <Painting key={overlay.work.id} work={overlay.work} site={site} />
-                    </div>
-                    <div className="details">
-                        <div className="view-actions">
-                            <Arrows index={index} count={works.length} move={move} />
-                            {!site.draft && (
-                                <Share
-                                    key={overlay.work.id}
-                                    url={"/painting/" + overlay.work.id}
-                                    title={overlay.work.details.title}
-                                />
-                            )}
-                        </div>
-                        <div aria-live="polite">
-                            <h2 id="dialog-title">{overlay.work.details.title}</h2>
-                            <p>{label(overlay.work)}</p>
-                            {caption && <p>{caption}</p>}
-                            <strong>{status(overlay.work)}</strong>
-                        </div>
-                        {site.draft && overlay.work.revision && (
-                            <Manage
-                                edit={() => change({ kind: "edit", work })}
+                <>
+                    <div className="view-actions">
+                        <Arrows index={index} count={works.length} move={move} />
+                        {!site.draft && (
+                            <Share
                                 key={overlay.work.id}
-                                work={overlay.work}
-                                site={site}
-                                updated={updated}
+                                url={"/painting/" + overlay.work.id}
+                                title={overlay.work.details.title}
                             />
                         )}
-                        {!site.draft && !["sold", "private"].includes(overlay.work.details.availability) && (
-                            <button className="solid" onClick={() => change({ kind: "contact", work })}>
-                                Inquire about this work
-                            </button>
-                        )}
                     </div>
-                </div>
+                    <div className="viewer" key={work.id}>
+                        <div className="canvas" aria-live="polite">
+                            {site.draft && <Badge work={overlay.work} />}
+                            <Painting work={overlay.work} site={site} />
+                        </div>
+                        <div className="details">
+                            <div aria-live="polite">
+                                <h2 id="dialog-title">{overlay.work.details.title}</h2>
+                                <p>{label(overlay.work)}</p>
+                                {caption && <p>{caption}</p>}
+                                <strong>{status(overlay.work)}</strong>
+                            </div>
+                            {site.draft && overlay.work.revision && (
+                                <Manage
+                                    edit={() => change({ kind: "edit", work })}
+                                    work={overlay.work}
+                                    site={site}
+                                    updated={updated}
+                                />
+                            )}
+                            {!site.draft && !["sold", "private"].includes(overlay.work.details.availability) && (
+                                <button className="solid" onClick={() => change({ kind: "contact", work })}>
+                                    Inquire about this work
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </>
             ) : overlay.kind === "edit" && site.draft ? (
                 <PaintingEditor
                     work={work}
