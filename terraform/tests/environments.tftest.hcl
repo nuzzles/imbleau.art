@@ -17,6 +17,8 @@ run "dev" {
     condition = (
       strcontains(aws_cloudfront_function.mirror_request.code, "/admin.html") &&
       strcontains(aws_cloudfront_function.mirror_request.code, "/about.html") &&
+      strcontains(aws_cloudfront_function.mirror_request.code, "/contact.html") &&
+      strcontains(aws_cloudfront_function.mirror_request.code, "fields.push(\"size\")") &&
       output.website_url == "https://dev.imbleau.art" &&
       aws_s3_bucket.site.bucket == "imbleau-art-123456789012-dev" &&
       local.sender == "gallery-dev@${local.zone_name}" &&

@@ -259,6 +259,9 @@ try {
     const daily = (path, expected = 200) => http("GET", path, undefined, expected, false)
     for (const bad of ["year=2025", "year=2025&month=2&day=29", "year=9999&month=1&day=1"])
         await daily("/today.json?" + bad, 400)
+    for (const bad of ["size=0", "size=9999", "size=small", "size=360&size=720", "size=360&month=5"])
+        await daily("/today.jpg?" + bad, 400)
+    await daily("/today.json?size=360", 400)
     await daily("/today.json", 404)
     const preview = await http("GET", "/paintings/" + id + "/photo")
     assert.equal(preview.readUInt16BE(), 0xffd8)
@@ -303,6 +306,10 @@ try {
     }
     assert.ok(chosen)
     assert.deepEqual(await daily("/today.jpg" + chosen), preview)
+    // The tiny fixture is already below each cap. It should never be enlarged.
+    for (const size of [360, 720, 1200]) {
+        assert.deepEqual(await daily("/today.jpg" + chosen + "&size=" + size), preview)
+    }
     const later = await http("POST", "/paintings", { title: "Later", availability: "on_request" })
     await http("PUT", "/paintings/" + later.id + "/photo/1", png)
     await http("PATCH", "/paintings", { id: later.id, revision: 2, visibility: "published" })
@@ -327,6 +334,7 @@ try {
     assert.equal((await view(image)).status, 200)
     await daily("/today.json" + chosen, 404)
     await daily("/today.jpg" + chosen, 404)
+    await daily("/today.jpg" + chosen + "&size=360", 404)
     await http("PATCH", "/paintings", { id: later.id, revision: 3, visibility: "archived" })
     const deleted = (await (await view("/draft")).json()).find((p) => p.id === id)
     assert.equal(deleted.visibility, "archived")

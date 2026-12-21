@@ -126,18 +126,48 @@ pub async fn daily_art(
     ))
 }
 
+#[derive(Deserialize, utoipa::ToSchema)]
+pub enum DailySize {
+    #[serde(rename = "360")]
+    Small = 360,
+    #[serde(rename = "720")]
+    Medium = 720,
+    #[serde(rename = "1200")]
+    Large = 1200,
+}
+
+#[derive(Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(deny_unknown_fields)]
+pub struct DailyImage {
+    year: Option<i32>,
+    month: Option<u8>,
+    day: Option<u8>,
+    /// Maximum long edge in pixels. Omit for the full display JPEG (up to 1920 px).
+    size: Option<DailySize>,
+}
+
 /// Embeddable metadata-free JPEG of the daily painting. Dates use UTC.
-#[utoipa::path(get, path="/today.jpg", tag="Gallery", params(Day),
+#[utoipa::path(get, path="/today.jpg", tag="Gallery", params(DailyImage),
     responses((status=200,body=inline(crate::ImageBytes),content_type="image/jpeg",description="Daily painting"),
-        (status=400,description="Invalid, partial or future date"), (status=404,description="No public painting available")))]
+        (status=400,description="Invalid size or invalid, partial or future date"), (status=404,description="No public painting available")))]
 pub async fn daily_image(
     State(app): State<Shared>,
-    Query(day): Query<Day>,
+    Query(query): Query<DailyImage>,
 ) -> Result<(Headers, Vec<u8>)> {
+    let day = Day {
+        year: query.year,
+        month: query.month,
+        day: query.day,
+    };
     let p = app
         .selection(day.resolve(OffsetDateTime::now_utc().date())?)
         .await?;
     let bytes = app.read_preview(&p.photo_id.ok_or(Error::Missing)?).await?;
+    let bytes = match query.size {
+        Some(size) => crate::photos::thumbnail(bytes, size as u32)?,
+        None => bytes,
+    };
     Ok((
         [
             ("content-type", "image/jpeg"),

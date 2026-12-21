@@ -43,6 +43,15 @@ test("public gallery provides contact and an uncropped detail view", () => {
     expect(page).not.toContain("Private preview")
     expect(renderToStaticMarkup(<Portfolio site={site} works={[]} />)).toContain("opening soon")
 })
+test("suppresses a repeated medium and size but keeps the artist’s prose", () => {
+    const site = gallery("imbleau.art")
+    const view = (description: string) => {
+        const work = { ...painting, details: { ...painting.details, medium: "Oil on canvas", description } }
+        return renderToStaticMarkup(<Portfolio site={site} works={[work]} initial={work.id} />)
+    }
+    expect(view("Oil on canvas, 10 x 20").match(/Oil on canvas/g)).toHaveLength(1)
+    expect(view("Oil on canvas, 10 x 20. A summer evening.")).toContain("A summer evening.")
+})
 test("private gallery includes drafts, omits inquiries and never asks for the key", () => {
     const site = gallery("admin-dev.imbleau.art")
     const page = renderToStaticMarkup(<Portfolio site={site} works={[painting, draft]} initial={draft.id} />)
@@ -134,6 +143,18 @@ test("uses wide features and formats supplied prices and measurements", () => {
     expect(status(draft)).toBe("Private")
 })
 
+test("sizes the carousel from all captions but exposes only the active slide and image", () => {
+    const other = {
+        ...painting,
+        id: "other",
+        details: { ...painting.details, title: "A long title on multiple lines" },
+    }
+    const page = renderToStaticMarkup(<Portfolio site={gallery("imbleau.art")} works={[painting, other]} />)
+    const hero = page.slice(page.indexOf('<section class="hero"'), page.indexOf("</section>"))
+    expect(hero.match(/class="feature-caption" aria-hidden="false"/g)).toHaveLength(1)
+    expect(hero.match(/class="feature-caption" aria-hidden="true"/g)).toHaveLength(1)
+    expect(hero.match(/<img /g)).toHaveLength(1)
+})
 test("moves the biography to About and keeps the shared footer on both pages", () => {
     const site = gallery("imbleau.art")
     const home = renderToStaticMarkup(<Portfolio site={site} works={[painting]} />)
@@ -144,8 +165,10 @@ test("moves the biography to About and keeps the shared footer on both pages", (
     expect(about).toContain("About the artist</h1>")
     expect(about).not.toMatch(/opening soon|Featured paintings/)
     for (const page of [home, about]) {
+        expect(page.match(/href="\/today"/g)).toHaveLength(1)
+        expect(page).toMatch(/<footer>.*href="\/today">Today<\/a>/)
         expect(page).toContain("To the top")
-        expect(page).toContain("Contact RoseLynn")
+        expect(page.match(/href="\/contact">Contact<\/a>/g)).toHaveLength(2)
         expect(page).toContain("All rights reserved.")
         expect(page).toContain("Instagram")
         expect(page).toContain("Facebook")
@@ -203,6 +226,7 @@ test("shows the price alongside the medium, isolates deleted work and distinguis
     for (const text of ["$1,200", "Sold 1", "Published 2", "All 2", "Deleted 1", "MCP setup"])
         expect(html).toContain(text)
     expect(html).not.toContain("Study")
+    expect(html).not.toContain('href="/today"')
 })
 test("links to the matching admin site without sharing a key", () => {
     for (const env of ["dev", "stg", ""]) {
@@ -213,11 +237,18 @@ test("links to the matching admin site without sharing a key", () => {
     }
 })
 
+test("opens a standalone Contact page with the general inquiry form and plain internal links", () => {
+    const page = renderToStaticMarkup(<Portfolio site={gallery("imbleau.art")} works={[]} contact />)
+    expect(page).toContain("<h1>Contact RoseLynn</h1>")
+    expect(page).toContain('href="/contact" aria-current="page">Contact</a>')
+    expect(page).toContain('href="https://admin.imbleau.art/">Admin</a>')
+    expect(page).toContain('name="message"')
+    expect(page).not.toMatch(/painting_id|<dialog|lucide-arrow-up-right/)
+})
 test("makes public paintings shareable and keeps admin work private", () => {
     const site = gallery("imbleau.art")
     const page = renderToStaticMarkup(<Portfolio site={site} works={[painting]} initial={painting.id} />)
     expect(page).toContain(">Share<")
-    expect(page).toContain('href="/today"')
     expect(renderToStaticMarkup(<Portfolio site={site} works={[]} initial="removed" />)).toContain(
         "Painting unavailable"
     )
@@ -260,8 +291,14 @@ test("keeps the permalink and image pinned to the returned date across midnight"
     expect(page).toContain("November 20, 2026")
     expect(page).toContain(art.permalink.replaceAll("&", "&amp;"))
     expect(page).toContain(art.image.replaceAll("&", "&amp;"))
-    expect(page).toContain('href="https://api-dev.imbleau.art/today.jpg"')
-    expect(page).toContain('href="https://api-dev.imbleau.art/today.json"')
+    expect(page).toContain('value="https://api-dev.imbleau.art/today.jpg?size=720"')
+    expect(page).toContain('value="' + art.permalink.replaceAll("&", "&amp;") + '"')
+    expect(page).toContain('aria-haspopup="dialog"')
+    expect(page).not.toContain("Back to the gallery")
+    expect(page).toMatch(/<footer>.*href="\/today" aria-current="page">Today<\/a>/)
+    for (const size of [360, 720, 1200])
+        expect(page).toContain(art.image.replaceAll("&", "&amp;") + "&amp;size=" + size + " " + size + "w")
+    expect(page).toContain('value="https://api-dev.imbleau.art/today.json"')
     expect(page).toContain('href="https://dev.imbleau.art/painting/oil"')
 })
 

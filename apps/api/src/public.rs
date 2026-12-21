@@ -145,7 +145,7 @@ impl Audience {
                 ("cache-control", "private, max-age=60"),
             ],
             if size.thumbnail {
-                crate::photos::thumbnail(jpeg)?
+                crate::photos::thumbnail(jpeg, 720)?
             } else {
                 jpeg
             },

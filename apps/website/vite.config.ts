@@ -12,20 +12,25 @@ const api =
         ? "https://api-" + environment + ".imbleau.art"
         : "https://api.imbleau.art")
 
-function metadata(page: "gallery" | "about" | "today") {
+function metadata(page: "gallery" | "about" | "today" | "contact") {
     const about = page === "about"
     const today = page === "today"
-    const title = today
-        ? "Painting of the day - " + artist
-        : about
-          ? "About the artist - " + artist
-          : artist + " - Fine art"
-    const description = today
-        ? "Discover a painting by RoseLynn Imbleau each day. Share a favorite or revisit a past selection by date."
-        : about
-          ? "Meet RoseLynn Imbleau and discover the artist behind the landscapes and abstract paintings."
-          : "Explore original paintings by RoseLynn Imbleau, from coastal landscapes to abstract works. Browse prices, availability and contact the artist."
-    const url = origin + (today ? "/today" : about ? "/about" : "")
+    const contact = page === "contact"
+    const title = contact
+        ? "Contact RoseLynn Imbleau - Fine art"
+        : today
+          ? "Painting of the day - " + artist
+          : about
+            ? "About the artist - " + artist
+            : artist + " - Fine art"
+    const description = contact
+        ? "Contact RoseLynn Imbleau about her paintings, availability and pricing."
+        : today
+          ? "Discover a painting by RoseLynn Imbleau each day. Share a favorite or revisit a past selection by date."
+          : about
+            ? "Meet RoseLynn Imbleau and discover the artist behind the landscapes and abstract paintings."
+            : "Explore original paintings by RoseLynn Imbleau, from coastal landscapes to abstract works. Browse prices, availability and contact the artist."
+    const url = origin + (page === "gallery" ? "" : "/" + page)
     const person = {
         "@type": "Person",
         "@id": origin + "/about#artist",
@@ -40,7 +45,7 @@ function metadata(page: "gallery" | "about" | "today") {
     }
     const schema = {
         "@context": "https://schema.org",
-        "@type": today ? "WebPage" : about ? "ProfilePage" : "CollectionPage",
+        "@type": contact ? "ContactPage" : today ? "WebPage" : about ? "ProfilePage" : "CollectionPage",
         name: title,
         url,
         description,
@@ -104,6 +109,7 @@ export default defineConfig({
                     return shell.replace("<!-- page metadata -->", ui + fonts + head)
                 }
                 writeFileSync(file, render(metadata("gallery")))
+                writeFileSync(join(dist, "contact.html"), render(metadata("contact")))
                 writeFileSync(join(dist, "about.html"), render(metadata("about") + portraitHint))
                 writeFileSync(
                     join(dist, "today.html"),

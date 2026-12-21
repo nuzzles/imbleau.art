@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Copy, Download, ArrowUpRight } from "lucide-react"
+import { Copy, Download, ExternalLink } from "lucide-react"
 import type { Gallery } from "../gallery"
 import type { SetupGuide } from "../generated/api"
 
@@ -84,7 +84,7 @@ export function Setup({ site, guide }: { site: Gallery; guide: SetupGuide }) {
                     for MCP servers in Settings before paying for a plan.
                 </p>
                 <a href="https://developers.openai.com/codex/pricing/">
-                    Plans and limits <ArrowUpRight size={18} />
+                    Plans and limits <ExternalLink size={18} />
                 </a>
             </div>
             <ol>
@@ -104,7 +104,7 @@ export function Setup({ site, guide }: { site: Gallery; guide: SetupGuide }) {
                             <>
                                 <CopyField value="X-API-Key" label="header name" />
                                 <a href="https://developers.openai.com/codex/mcp/">
-                                    OpenAI’s MCP instructions <ArrowUpRight size={16} />
+                                    OpenAI’s MCP instructions <ExternalLink size={16} />
                                 </a>
                             </>
                         )}

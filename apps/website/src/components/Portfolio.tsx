@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState } from "react"
 import {
     ArrowLeft,
     ArrowRight,
-    ArrowUpRight,
     Globe,
     Pencil,
     LockKeyhole,
@@ -12,7 +11,7 @@ import {
     RotateCcw,
     CircleCheck,
 } from "lucide-react"
-import { failure, paintingSources, highlights, label, status, type Gallery, type Work } from "../gallery"
+import { description, failure, paintingSources, highlights, label, status, type Gallery, type Work } from "../gallery"
 import { observeThumbnail } from "../thumbnails"
 import { Inquiry } from "./Inquiry"
 import { About } from "./About"
@@ -179,7 +178,7 @@ function Manage({ work, site, updated }: { work: Work; site: Gallery; updated: (
     )
 }
 
-type Overlay = { kind: "view"; work: Work } | { kind: "contact"; work?: Work }
+type Overlay = { kind: "view" | "contact"; work: Work }
 function Modal({
     overlay,
     site,
@@ -202,7 +201,8 @@ function Modal({
         return () => dialog.close()
     }, [])
     const { work } = overlay
-    const index = work ? works.indexOf(work) : -1
+    const caption = description(work)
+    const index = works.indexOf(work)
     function move(delta: number) {
         change({ kind: "view", work: works[(index + delta + works.length) % works.length] })
     }
@@ -243,7 +243,7 @@ function Modal({
                         <div aria-live="polite">
                             <h2 id="dialog-title">{overlay.work.details.title}</h2>
                             <p>{label(overlay.work)}</p>
-                            {overlay.work.details.description && <p>{overlay.work.details.description}</p>}
+                            {caption && <p>{caption}</p>}
                             <strong>{status(overlay.work)}</strong>
                         </div>
                         {site.draft && overlay.work.revision && (
@@ -251,7 +251,7 @@ function Modal({
                         )}
                         {!site.draft && !["sold", "private"].includes(overlay.work.details.availability) && (
                             <button className="solid" onClick={() => change({ kind: "contact", work })}>
-                                Inquire about this work <ArrowUpRight />
+                                Inquire about this work
                             </button>
                         )}
                     </div>
@@ -284,6 +284,7 @@ export function Portfolio({
     daily,
     initial,
     about = false,
+    contact = false,
 }: {
     site: Gallery
     works: Work[]
@@ -292,6 +293,7 @@ export function Portfolio({
     daily?: Selection
     initial?: string | null
     about?: boolean
+    contact?: boolean
 }) {
     useLayoutEffect(() => {
         if (location.hash === "#gallery") document.getElementById("gallery")?.scrollIntoView()
@@ -331,7 +333,6 @@ export function Portfolio({
     const shown = visible
         .filter((w) => !filter || w.details.collection === filter)
         .sort((a, b) => a.details.title.localeCompare(b.details.title))
-    const contact = () => setOverlay({ kind: "contact" })
     const view = (work: Work) => setOverlay({ kind: "view", work })
     const signOut = async () => {
         try {
@@ -385,14 +386,9 @@ export function Portfolio({
                     <span className="fine">Fine art</span>
                 </a>
                 <nav aria-label="Main">
-                    <a href={home} aria-current={!about && !guide && !daily ? "page" : undefined}>
+                    <a href={home} aria-current={!about && !guide && !daily && !contact ? "page" : undefined}>
                         Gallery
                     </a>
-                    {!site.draft && (
-                        <a href="/today" aria-current={daily ? "page" : undefined}>
-                            Today
-                        </a>
-                    )}
                     <a href={bio} aria-current={about ? "page" : undefined}>
                         About
                     </a>
@@ -402,14 +398,14 @@ export function Portfolio({
                         </a>
                     )}
                     {!site.draft && (
-                        <button onClick={contact}>
-                            Contact <ArrowUpRight size={17} />
-                        </button>
+                        <a href="/contact" aria-current={contact ? "page" : undefined}>
+                            Contact
+                        </a>
                     )}
                 </nav>
             </header>
             {daily ? (
-                <Today site={site} art={daily} />
+                <Today art={daily} />
             ) : !site.draft && initial && !first ? (
                 <main className="empty" id="content">
                     <h1>Painting unavailable</h1>
@@ -422,6 +418,17 @@ export function Portfolio({
                 <main id="content" />
             ) : guide ? (
                 <Setup site={site} guide={guide} />
+            ) : contact ? (
+                <main className="contact-page" id="content">
+                    <div>
+                        <h1>Contact RoseLynn</h1>
+                        <p>
+                            Have a question about a painting? Include its title so RoseLynn knows which work you’re
+                            interested in.
+                        </p>
+                    </div>
+                    <Inquiry site={site} />
+                </main>
             ) : about && profile ? (
                 <About home={home} site={site} initial={profile} />
             ) : (
@@ -443,13 +450,17 @@ export function Portfolio({
                                         <span className="sr-only">View full painting</span>
                                     </span>
                                 </span>
-                                <span className="caption" aria-live="polite">
-                                    <span className="hero-title">{hero.details.title}</span>
-                                    <span className="medium">
-                                        {label(hero)}
-                                        {label(hero) && <span aria-hidden="true"> · </span>}
-                                        <strong>{status(hero)}</strong>
-                                    </span>
+                                <span className="caption" aria-live="polite" aria-atomic="true">
+                                    {featured.map((work) => (
+                                        <span className="feature-caption" key={work.id} aria-hidden={work !== hero}>
+                                            <span className="hero-title">{work.details.title}</span>
+                                            <span className="medium">
+                                                {label(work)}
+                                                {label(work) && <span aria-hidden="true"> · </span>}
+                                                <strong>{status(work)}</strong>
+                                            </span>
+                                        </span>
+                                    ))}
                                 </span>
                             </button>
                             <Arrows
@@ -502,15 +513,15 @@ export function Portfolio({
                                     : "For questions about a painting, please get in touch with RoseLynn."}
                             </p>
                             {!site.draft && (
-                                <button className="solid" onClick={contact}>
-                                    Contact the artist <ArrowUpRight />
-                                </button>
+                                <a className="solid" href="/contact">
+                                    Contact the artist
+                                </a>
                             )}
                         </section>
                     )}
                 </main>
             )}
-            {!deferGallery && <Footer site={site} home={home} about={bio} contact={site.draft ? undefined : contact} />}
+            {!deferGallery && <Footer today={Boolean(daily)} site={site} home={home} about={bio} contact={contact} />}
             {overlay && (
                 <Modal
                     key={overlay.kind}

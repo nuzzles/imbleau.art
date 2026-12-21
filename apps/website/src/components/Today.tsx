@@ -1,11 +1,73 @@
-import { ArrowLeft, ArrowUpRight, CodeXml } from "lucide-react"
-import type { DailyArt } from "../generated/api"
-import { label, dailySources, type Gallery } from "../gallery"
-import { Share } from "./Share"
+import { useRef, useState } from "react"
+import { CodeXml, X } from "lucide-react"
+import type { DailyArt, DailySize } from "../generated/api"
+import { label } from "../gallery"
+import { LinkField, Share } from "./Share"
 
 export type Selection = DailyArt | "invalid" | "missing"
 
-export function Today({ art, site }: { art: Selection; site: Gallery }) {
+const sizes = ["360", "720", "1200"] satisfies DailySize[]
+
+function jpeg(url: string, size: string) {
+    const image = new URL(url)
+    if (size) image.searchParams.set("size", size)
+    return image.href
+}
+
+function Embed({ art }: { art: DailyArt }) {
+    const dialog = useRef<HTMLDialogElement>(null)
+    const [size, setSize] = useState("720")
+    return (
+        <>
+            <button aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+                <CodeXml size={19} /> Embed
+            </button>
+            <dialog
+                ref={dialog}
+                className="embed"
+                aria-labelledby="embed-title"
+                onClick={(event) => {
+                    if (event.target === event.currentTarget) dialog.current?.close()
+                }}
+            >
+                <button className="close" aria-label="Close" onClick={() => dialog.current?.close()}>
+                    <X />
+                </button>
+                <h2 id="embed-title">Embed a painting</h2>
+                <div className="embed-content">
+                    <p>Use the JPEG as an image source or get the painting details as JSON.</p>
+                    <label>
+                        JPEG size (longest side)
+                        <select value={size} onChange={(event) => setSize(event.target.value)}>
+                            {sizes.map((edge) => (
+                                <option key={edge} value={edge}>
+                                    {edge} px
+                                </option>
+                            ))}
+                            <option value="">Full size (up to 1920 px)</option>
+                        </select>
+                    </label>
+                    <section>
+                        <h3>Changes daily at midnight UTC</h3>
+                        <LinkField
+                            key={"daily" + size}
+                            label="Daily JPEG"
+                            url={jpeg(new URL("/today.jpg", art.image).href, size)}
+                        />
+                        <LinkField label="Daily JSON" url={new URL("/today.json", art.json).href} />
+                    </section>
+                    <section>
+                        <h3>Stays on this painting while public</h3>
+                        <LinkField key={"dated" + size} label="Dated JPEG" url={jpeg(art.image, size)} />
+                        <LinkField label="Dated JSON" url={art.json} />
+                    </section>
+                </div>
+            </dialog>
+        </>
+    )
+}
+
+export function Today({ art }: { art: Selection }) {
     if (typeof art === "string")
         return (
             <main className="empty" id="content">
@@ -15,19 +77,10 @@ export function Today({ art, site }: { art: Selection; site: Gallery }) {
                         ? "Choose a complete date from 1970 through today (UTC)."
                         : "There’s no public painting for this date."}
                 </p>
-                <a className="solid" href="/">
-                    <ArrowLeft />
-                    Back to the gallery
-                </a>
             </main>
         )
     const date = new Date(art.date).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" })
-    const media = [
-        ["Daily JPEG", new URL("/today.jpg", art.image).href],
-        ["Daily JSON", new URL("/today.json", art.json).href],
-        ["Dated JPEG", art.image],
-        ["Dated JSON", art.json],
-    ]
+    const sources = sizes.map((edge) => jpeg(art.image, edge) + " " + edge + "w")
     return (
         <main id="content" className="daily">
             <div className="dateline">
@@ -36,7 +89,8 @@ export function Today({ art, site }: { art: Selection; site: Gallery }) {
             </div>
             <a className="daily-art" href={art.painting}>
                 <img
-                    {...dailySources(site, art)}
+                    srcSet={[...sources, art.image + " 1920w"].join(", ")}
+                    sizes="min(84vw, 980px)"
                     src={art.image}
                     fetchPriority="high"
                     crossOrigin="anonymous"
@@ -50,29 +104,12 @@ export function Today({ art, site }: { art: Selection; site: Gallery }) {
                     </h1>
                     <p>{label({ details: art })}</p>
                 </div>
-                <Share url={art.painting} title={art.title} />
+                <div className="daily-actions">
+                    <Share url={art.painting} title={art.title} />
+                    <Embed art={art} />
+                </div>
             </div>
-            <div className="day-link">
-                <a href={art.permalink}>Link to {date}</a>
-                <Share url={art.permalink} label="Copy link to this day" />
-            </div>
-            <details>
-                <summary>
-                    <CodeXml size={20} /> Embed or get the data
-                </summary>
-                <p>Daily links change at midnight UTC. Dated links keep this painting while it’s public.</p>
-                {media.map(([name, url]) => (
-                    <div key={name} className="day-link">
-                        <a href={url}>
-                            {name} <ArrowUpRight size={17} />
-                        </a>
-                        <Share url={url} label={"Copy link to " + name} />
-                    </div>
-                ))}
-            </details>
-            <a className="return" href="/">
-                <ArrowLeft size={19} /> Back to the gallery
-            </a>
+            <LinkField label="Link to this day" url={art.permalink} />
         </main>
     )
 }
