@@ -34,7 +34,7 @@ function Painting({ work, site, lazy = false }: { work: Work; site: Gallery; laz
             src={site.image(work)}
             alt={work.details.alt_text || work.details.title}
             loading={lazy ? "lazy" : "eager"}
-            crossOrigin={site.draft ? "use-credentials" : undefined}
+            crossOrigin={site.draft ? "use-credentials" : "anonymous"}
         />
     )
 }

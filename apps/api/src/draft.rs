@@ -129,7 +129,7 @@ async fn authorize(State(app): State<Shared>, req: Request, next: Next) -> Resul
 }
 
 /// Browse drafts and published works with photos.
-#[utoipa::path(get,path="/draft",tag="Drafts",security(("draft_view"=[])),
+#[utoipa::path(get,path="/draft", operation_id="draft_catalog",tag="Drafts",security(("draft_view"=[])),
     params(("after"=Option<String>,Query,description="Last painting ID")),
     responses((status=200,body=[public::Work],description="Artist preview"),(status=401,description="Sign in through MCP")))]
 async fn catalog(
@@ -140,9 +140,9 @@ async fn catalog(
 }
 
 /// Read a draft display copy.
-#[utoipa::path(get,path="/draft/{id}/preview",tag="Drafts",security(("draft_view"=[])),
+#[utoipa::path(get,path="/draft/{id}/preview", operation_id="draft_image",tag="Drafts",security(("draft_view"=[])),
     params(("id"=String,Path,description="Painting ID")),
-    responses((status=200,body=[u8],content_type="image/jpeg",description="Display copy"),(status=401,description="Sign in through MCP")))]
+    responses((status=200,body=inline(crate::ImageBytes),content_type="image/jpeg",description="Display copy"),(status=401,description="Sign in through MCP")))]
 async fn image(State(app): State<Shared>, Path(id): Path<String>) -> Result<Response> {
     public::Audience::Artist.image(app, id).await
 }

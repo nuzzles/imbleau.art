@@ -15,7 +15,9 @@
         "test": "pnpm --filter @imbleau/website test",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
-        "check": "pnpm format:check && pnpm lint && pnpm test && pnpm build"
+        "check": "pnpm format:check && pnpm lint && pnpm test && pnpm build",
+        "generate": "pnpm --filter @imbleau/website generate",
+        "generate:check": "pnpm --filter @imbleau/website generate:check"
     },
     "devDependencies": {
         "prettier": "^3.9.6"

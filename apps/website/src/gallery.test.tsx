@@ -27,6 +27,7 @@ test("keeps public environments on their own published catalog even with a draft
 test("public gallery provides contact and an uncropped detail view", () => {
     const site = gallery("imbleau.art")
     const page = renderToStaticMarkup(<Portfolio site={site} works={[painting]} initial={painting.id} />)
+    expect(page).toMatch(/crossorigin="anonymous"/i)
     expect(page).toContain("Contact")
     expect(page).toContain("Inquire about this work")
     expect(page).toContain("Price on request")
@@ -36,6 +37,7 @@ test("public gallery provides contact and an uncropped detail view", () => {
 test("private gallery includes drafts, omits inquiries and never asks for the key", () => {
     const site = gallery("draft.imbleau.art")
     const page = renderToStaticMarkup(<Portfolio site={site} works={[painting, draft]} initial={draft.id} />)
+    expect(page).toMatch(/crossorigin="use-credentials"/i)
     expect(page).toContain("Studies")
     expect(page).toContain("Sign out")
     expect(page).toContain("https://api-dev.imbleau.art/draft/study/preview")
@@ -52,17 +54,48 @@ test("exchanges the handoff only on draft and follows the last visible cursor", 
         .mockResolvedValueOnce(Response.json([painting]))
     vi.stubGlobal("fetch", fetch)
     expect(await gallery("draft.imbleau.art").load("sample")).toHaveLength(51)
-    expect(fetch.mock.calls[0]).toEqual([
-        "https://api-dev.imbleau.art/draft/session",
-        expect.objectContaining({ method: "POST", credentials: "include", body: JSON.stringify({ token: "sample" }) }),
-    ])
-    expect(fetch.mock.calls[2][0]).toMatch(/draft\?after=study$/)
+    const exchange = fetch.mock.calls[0][0] as Request
+    expect(exchange.url).toBe("https://api-dev.imbleau.art/draft/session")
+    expect(exchange.method).toBe("POST")
+    expect(exchange.credentials).toBe("include")
+    expect(await exchange.json()).toEqual({ token: "sample" })
+    expect(fetch.mock.calls[2][0].url).toMatch(/draft\?after=study$/)
     fetch.mockResolvedValueOnce(Response.json([]))
     await gallery("imbleau.art").load("ignored")
-    expect(fetch.mock.calls[3]).toEqual([
-        "https://api.imbleau.art/gallery",
-        expect.objectContaining({ credentials: "omit" }),
-    ])
+    expect(fetch.mock.calls[3][0].url).toBe("https://api.imbleau.art/gallery")
+    expect(fetch.mock.calls[3][0].credentials).toBe("omit")
+    for (const [request] of fetch.mock.calls) {
+        expect(request.redirect).toBe("error")
+        expect(request.headers.has("X-API-Key")).toBe(false)
+    }
+})
+test("shows the sign-in instructions for expired sessions and handles sign-out", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 401 }))
+    vi.stubGlobal("fetch", fetch)
+    const site = gallery("draft.imbleau.art")
+    await expect(site.load(null)).rejects.toThrow("locked")
+    fetch.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    await site.logout()
+    const request = fetch.mock.calls[1][0]
+    expect(request.url).toBe("https://api-dev.imbleau.art/draft/logout")
+    expect(request.method).toBe("POST")
+    expect(request.credentials).toBe("include")
+})
+test("sends only public inquiry fields and reports failed delivery", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 202 }))
+    vi.stubGlobal("fetch", fetch)
+    const form = new FormData()
+    const fields = { name: "Test", email: "visitor@example.org", message: "Hello", website: "", painting_id: "oil" }
+    for (const [name, value] of Object.entries(fields)) form.set(name, value)
+    form.set("recipient", "other@example.org")
+    const site = gallery("imbleau.art")
+    await site.inquire(form)
+    const request = fetch.mock.calls[0][0]
+    expect(request.url).toBe("https://api.imbleau.art/gallery/inquiries")
+    expect(request.credentials).toBe("omit")
+    expect(await request.json()).toEqual(fields)
+    fetch.mockResolvedValueOnce(new Response(null, { status: 500 }))
+    await expect(site.inquire(form)).rejects.toThrow("unavailable")
 })
 test("uses wide features and formats supplied prices and measurements", () => {
     expect(highlights([draft, painting])[0]).toBe(painting)
