@@ -154,24 +154,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           terraform init -input=false -reconfigure -lockfile=readonly -backend-config="backend-configs/$TARGET.hcl"
-          # Existing states expose the previous ARN only until the first cutover.
-          # Terraform reads the value ephemerally and never writes it to the plan.
-          TF_VAR_previous_artist_secret_arn=$(terraform output -json | jq -r '.artist_secret_arn.value // ""')
-          export TF_VAR_previous_artist_secret_arn
-          if [ -n "$TF_VAR_previous_artist_secret_arn" ]; then
-            TF_VAR_previous_artist_key=$(aws secretsmanager get-secret-value \
-              --secret-id "$TF_VAR_previous_artist_secret_arn" --query SecretString --output text)
-            echo "::add-mask::$TF_VAR_previous_artist_key"
-            export TF_VAR_previous_artist_key
-          fi
           terraform plan -input=false -lock-timeout=5m -var-file="environments/$TARGET.tfvars" -out=deployment.tfplan
           terraform apply -input=false -lock-timeout=5m deployment.tfplan
-          if [ -n "$TF_VAR_previous_artist_secret_arn" ]; then
-            migrated=$(aws ssm get-parameter --with-decryption --name "$(terraform output -raw artist_parameter_name)" \
-              --query Parameter.Value --output text)
-            test "$migrated" = "$TF_VAR_previous_artist_key"
-            unset migrated TF_VAR_previous_artist_key
-          fi
           echo "api_url=$(terraform output -raw api_url)" >> "$GITHUB_OUTPUT"
           echo "admin_url=$(terraform output -raw admin_url)" >> "$GITHUB_OUTPUT"
           echo "website_url=$(terraform output -raw website_url)" >> "$GITHUB_OUTPUT"
