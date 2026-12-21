@@ -384,7 +384,7 @@ export function Portfolio({
     const signOut = async () => {
         try {
             await site.logout()
-            location.reload()
+            location.replace(site.publicUrl)
         } catch {
             setLogoutFailed(true)
         }

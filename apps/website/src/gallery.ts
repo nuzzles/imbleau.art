@@ -53,6 +53,7 @@ export function gallery(host: string, preview = false) {
     const catalog = draft ? draftCatalog : galleryCatalog
 
     return {
+        publicUrl: local ? "/" : api.replace(/api[.-]/, "") + "/",
         adminUrl: local ? "/?draft" : api.replace("https://api", "https://admin") + "/",
         async today(params: URLSearchParams) {
             const fields = ["year", "month", "day"]
