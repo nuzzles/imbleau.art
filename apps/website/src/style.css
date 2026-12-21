@@ -1,5 +1,6 @@
 :root {
     --paper: #fbfaf6;
+    --header-height: clamp(88px, 7vw, 120px);
     --ink: #202e29;
     --muted: #535d58;
     --line: #d8d7ce;
@@ -92,7 +93,7 @@ footer,
     padding-inline: var(--gutter);
 }
 header {
-    min-height: clamp(88px, 7vw, 120px);
+    min-height: var(--header-height);
     padding-block: 16px;
 }
 .sr-only {
@@ -283,6 +284,9 @@ aside :is(a, button):focus-visible {
 }
 .feature:not(:only-child) .caption {
     padding-right: 226px;
+}
+.feature-full:not(:only-child) .caption {
+    padding-right: 286px;
 }
 .hero-title {
     font-size: clamp(2.25rem, 3.5vw, 4.8rem);
@@ -742,6 +746,22 @@ textarea {
     }
 }
 @media (min-width: 921px) {
+    /* Leave room for the tallest caption and let the painting fill the remaining viewport. */
+    .feature-full {
+        min-height: calc(100svh - var(--header-height));
+    }
+    .feature-full .feature-art {
+        flex: 1 0 180px;
+        height: auto;
+    }
+    .feature-full .feature-art img {
+        position: absolute;
+        inset: 0;
+    }
+    .feature-full .hero-title {
+        font-size: clamp(2.25rem, min(3.5vw, 6.5svh), 4.8rem);
+    }
+
     aside {
         display: grid;
         grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
