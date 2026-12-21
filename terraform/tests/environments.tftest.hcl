@@ -20,8 +20,8 @@ run "dev" {
       local.sender == "gallery-dev@${local.zone_name}" &&
       cloudflare_dns_record.site.proxied &&
       !cloudflare_dns_record.certificate_validation.proxied &&
-      contains(aws_cloudfront_distribution.site.aliases, "draft.imbleau.art") &&
-      contains(aws_acm_certificate.site.subject_alternative_names, "draft.imbleau.art") &&
+      contains(aws_cloudfront_distribution.site.aliases, "draft-dev.imbleau.art") &&
+      contains(aws_acm_certificate.site.subject_alternative_names, "draft-dev.imbleau.art") &&
       !cloudflare_dns_record.draft[0].proxied
     )
     error_message = "Development needs its own bucket, proxied hostname and DNS-only certificate validation."
@@ -34,7 +34,11 @@ run "stg" {
 
   assert {
     condition = (
-      length(cloudflare_dns_record.draft) == 0 && output.website_url == "https://stg.imbleau.art" &&
+      output.draft_url == "https://draft-stg.imbleau.art" &&
+      contains(aws_cloudfront_distribution.site.aliases, "draft-stg.imbleau.art") &&
+      contains(aws_acm_certificate.site.subject_alternative_names, "draft-stg.imbleau.art") &&
+      !cloudflare_dns_record.draft[0].proxied &&
+      output.website_url == "https://stg.imbleau.art" &&
       aws_s3_bucket.site.bucket == "imbleau-art-123456789012-stg" &&
       local.sender == "gallery-stg@${local.zone_name}" &&
       cloudflare_dns_record.site.proxied
@@ -49,9 +53,15 @@ run "prod" {
 
   assert {
     condition = (
-      length(cloudflare_dns_record.draft) == 0 && output.website_url == "https://imbleau.art" &&
+      output.draft_url == "https://draft.imbleau.art" &&
+      contains(aws_cloudfront_distribution.site.aliases, "draft.imbleau.art") &&
+      contains(aws_acm_certificate.site.subject_alternative_names, "draft.imbleau.art") &&
+      !cloudflare_dns_record.draft[0].proxied &&
+      output.website_url == "https://imbleau.art" &&
       aws_s3_bucket.site.bucket == "imbleau-art-123456789012-prod" &&
       local.sender == "gallery@${local.zone_name}" &&
+      strcontains(aws_cloudfront_function.mirror_request[0].code, "Disallow: /") &&
+      strcontains(aws_cloudfront_function.mirror_response[0].code, "noindex") &&
       !cloudflare_dns_record.site.proxied &&
       aws_acm_certificate.site.domain_name == "imbleau.art" &&
       contains(aws_cloudfront_distribution.site.aliases, "imbleau.art")

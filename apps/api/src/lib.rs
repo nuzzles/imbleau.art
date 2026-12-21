@@ -25,10 +25,10 @@ use utoipa_swagger_ui::SwaggerUi;
 
 #[derive(OpenApi)]
 #[openapi(
-    info(title = "imbleau.art Gallery API", description = "Browse published works and send inquiries without a key. Use the artist key to manage paintings and photos. Private previews require an MCP-issued browser session."),
-    paths(health, draft::catalog, draft::image, draft::exchange, draft::logout, public::catalog, public::work, public::image, public::inquire, whoami, auth::forgot, list, read, create, edit, upload, preview, mcp::service),
+    info(title = "imbleau.art Gallery API", description = "Browse published works and send inquiries without a key. Use the artist key to manage paintings and photos. Private previews require a browser session issued through email or MCP."),
+    paths(health, draft::catalog, draft::sign_in, draft::image, draft::exchange, draft::logout, public::catalog, public::work, public::image, public::inquire, whoami, auth::forgot, list, read, create, edit, upload, preview, mcp::service),
     modifiers(&SecurityAddon),
-    tags((name = "Service"), (name = "Drafts", description = "Read-only MCP previews in development"), (name = "Gallery"), (name = "Paintings"), (name = "Photos"), (name = "MCP"))
+    tags((name = "Service"), (name = "Drafts", description = "Read-only previews through email or MCP"), (name = "Gallery"), (name = "Paintings"), (name = "Photos"), (name = "MCP"))
 )]
 pub struct ApiDoc;
 

@@ -4,9 +4,17 @@ import "@fontsource/libre-caslon-display/latin-400.css"
 import "@fontsource-variable/dm-sans"
 import "./style.css"
 import { Portfolio, Notice } from "./components/Portfolio"
+import { SignIn } from "./components/SignIn"
 import { gallery } from "./gallery"
 
-const site = gallery(location.hostname, new URLSearchParams(location.search).has("draft"))
+const query = new URLSearchParams(location.search)
+const site = gallery(location.hostname, query.has("draft"))
+const code = query.get("code")
+if (query.has("code")) {
+    query.delete("code")
+    const remaining = query.size ? "?" + query : ""
+    history.replaceState(null, "", location.pathname + remaining + location.hash)
+}
 if (location.hash === "#about") history.replaceState(null, "", "/about" + location.search)
 const about = location.pathname === "/about" || location.pathname === "/about/"
 if (about) {
@@ -38,7 +46,9 @@ if (about && !site.draft) {
     root.render(<Portfolio site={site} works={[]} about />)
 } else {
     root.render(<Notice state="loading" />)
-    site.load(fragment.get("access"))
+    const token = site.draft ? (code ?? fragment.get("access")) : null
+    const expired = Boolean(token)
+    site.load(token)
         .then((works) => {
             root.render(
                 <Portfolio
@@ -50,7 +60,13 @@ if (about && !site.draft) {
             )
         })
         .catch((error) => {
-            root.render(<Notice state={error.message === "locked" ? "locked" : "unavailable"} />)
+            root.render(
+                site.draft && error.message === "locked" ? (
+                    <SignIn site={site} expired={expired} />
+                ) : (
+                    <Notice state="unavailable" />
+                )
+            )
         })
     fragment.delete("access")
 }

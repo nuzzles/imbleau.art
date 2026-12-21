@@ -248,6 +248,6 @@ jobs:
       - uses: ./.github/actions/setup-sqlx
       - run: scripts/migrate-postgres.sh
       - run: SQLX_OFFLINE=false cargo sqlx prepare --check --workspace -- --all-targets --locked
-      - run: cargo test --locked -p art_db -- --ignored
+      - run: cargo test --locked -p art_db -p art_api -- --ignored
       - run: cargo build --locked -p art_api
       - run: node --test scripts/api-integration.test.mjs

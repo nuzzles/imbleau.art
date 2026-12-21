@@ -81,9 +81,11 @@ async function choosePhoto() {
 
 // Keep the one-time URL out of the conversation on the artist's computer.
 async function openGallery(link) {
+    const origin = urls[ART_ENV].replace("https://api", "https://draft")
     if (
         typeof link !== "string" ||
-        !/^https:\/\/draft\.imbleau\.art\/#access=[0-9a-f]{32}(&painting=[0-9a-f-]{36})?$/.test(link)
+        !link.startsWith(origin + "/") ||
+        !/^#access=[0-9a-f]{32}(&painting=[0-9a-f-]{36})?$/.test(link.slice(origin.length + 1))
     )
         throw Error()
     const [command, ...args] =
@@ -126,7 +128,7 @@ async function handle(request) {
     if (!response.ok) throw Error()
     if (request.id === undefined) return
     const message = await response.json()
-    if (name === "open_draft_gallery" && ART_ENV === "dev" && !message.error && !message.result?.isError) {
+    if (name === "open_draft_gallery" && ART_ENV !== "local" && !message.error && !message.result?.isError) {
         await openGallery(message.result.structuredContent.result)
         return {
             jsonrpc: "2.0",
@@ -138,7 +140,7 @@ async function handle(request) {
         message.result.tools.push(listTool)
         if (process.platform === "darwin") message.result.tools.push(chooseTool)
         const preview = message.result.tools.find((item) => item.name === "open_draft_gallery")
-        if (preview && ART_ENV === "dev")
+        if (preview && ART_ENV !== "local")
             preview.description =
                 "Open the read-only gallery in the artist’s browser. Pass a painting ID to preview that work. No email or key entry needed."
         const tool = message.result.tools.find((item) => item.name === "attach_photo")

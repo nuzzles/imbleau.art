@@ -15,17 +15,11 @@ function Badge({ work }: { work: Work }) {
     )
 }
 
-export function Notice({ state }: { state: "locked" | "loading" | "unavailable" }) {
+export function Notice({ state }: { state: "loading" | "unavailable" }) {
     return (
         <main className="notice">
             <Signature />
-            {state === "locked" ? (
-                <>
-                    <LockKeyhole strokeWidth={1.3} size={32} />
-                    <h1>Private gallery</h1>
-                    <p>Ask your gallery assistant to “Open my draft gallery” to view your paintings on this device.</p>
-                </>
-            ) : state === "loading" ? (
+            {state === "loading" ? (
                 <p role="status">Loading paintings…</p>
             ) : (
                 <>

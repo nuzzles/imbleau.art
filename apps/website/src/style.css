@@ -689,3 +689,31 @@ textarea {
         padding-top: 68px;
     }
 }
+.sign-in form,
+.confirmation {
+    width: min(100%, 25rem);
+    padding: 0;
+    gap: 16px;
+    display: flex;
+    flex-direction: column;
+    text-align: center;
+    align-items: center;
+}
+.sign-in form > :is(label, button) {
+    width: 100%;
+    text-align: left;
+}
+.sign-in label {
+    margin-top: 8px;
+}
+.sign-in input {
+    min-height: 48px;
+}
+.sign-in [role="alert"] {
+    color: #893a23;
+    text-align: left;
+}
+.confirmation button {
+    text-decoration: underline;
+    text-underline-offset: 5px;
+}

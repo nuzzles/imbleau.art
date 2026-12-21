@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateData, CreateErrors, CreateResponses, DraftCatalogData, DraftCatalogErrors, DraftCatalogResponses, DraftImageData, DraftImageErrors, DraftImageResponses, EditData, EditErrors, EditResponses, ExchangeData, ExchangeErrors, ExchangeResponses, ForgotData, ForgotErrors, ForgotResponses, GalleryCatalogData, GalleryCatalogResponses, GalleryImageData, GalleryImageErrors, GalleryImageResponses, GalleryWorkData, GalleryWorkErrors, GalleryWorkResponses, HealthData, HealthResponses, InquireData, InquireErrors, InquireResponses, ListData, ListErrors, ListResponses, LogoutData, LogoutResponses, McpData, McpErrors, McpResponses, PreviewData, PreviewErrors, PreviewResponses, ReadData, ReadErrors, ReadResponses, UploadData, UploadErrors, UploadResponses, WhoamiData, WhoamiErrors, WhoamiResponses } from './types.gen';
+import type { CreateData, CreateErrors, CreateResponses, DraftCatalogData, DraftCatalogErrors, DraftCatalogResponses, DraftImageData, DraftImageErrors, DraftImageResponses, EditData, EditErrors, EditResponses, ExchangeData, ExchangeErrors, ExchangeResponses, ForgotData, ForgotErrors, ForgotResponses, GalleryCatalogData, GalleryCatalogResponses, GalleryImageData, GalleryImageErrors, GalleryImageResponses, GalleryWorkData, GalleryWorkErrors, GalleryWorkResponses, HealthData, HealthResponses, InquireData, InquireErrors, InquireResponses, ListData, ListErrors, ListResponses, LogoutData, LogoutResponses, McpData, McpErrors, McpResponses, PreviewData, PreviewErrors, PreviewResponses, ReadData, ReadErrors, ReadResponses, RequestDraftLinkData, RequestDraftLinkErrors, RequestDraftLinkResponses, UploadData, UploadErrors, UploadResponses, WhoamiData, WhoamiErrors, WhoamiResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -45,10 +45,22 @@ export const logout = <ThrowOnError extends boolean = false>(options?: Options<L
 });
 
 /**
- * Exchange the single-use MCP handoff for a read-only browser session.
+ * Exchange a single-use email or MCP link for a read-only browser session.
  */
 export const exchange = <ThrowOnError extends boolean = false>(options: Options<ExchangeData, ThrowOnError>) => (options.client ?? client).post<ExchangeResponses, ExchangeErrors, ThrowOnError>({
     url: '/draft/session',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Send a read-only, single-use preview link to an imbleau.com or imbleau.art mailbox.
+ */
+export const requestDraftLink = <ThrowOnError extends boolean = false>(options: Options<RequestDraftLinkData, ThrowOnError>) => (options.client ?? client).post<RequestDraftLinkResponses, RequestDraftLinkErrors, ThrowOnError>({
+    url: '/draft/sign-in',
     ...options,
     headers: {
         'Content-Type': 'application/json',

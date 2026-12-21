@@ -121,8 +121,22 @@ Terraform variable and Lambda environment setting and is present in encrypted
 state. Keep state, plans and Lambda configuration private. The site never
 receives the address. SES accepts only the existing family domains as recipients.
 
-Dev also serves `draft.imbleau.art` as a DNS-only alias on its distribution.
-The dev certificate covers both names. Dev and staging block crawling with
-`robots.txt` and send noindex headers. The [MCP handoff](../apps/api/README.md#private-preview)
-controls read access to draft data and photos in the API. No draft records are
-packaged in the static site. The mirror always uses the dev database.
+Each distribution has a DNS-only mirror alias covered by its certificate.
+Use `draft-dev.imbleau.art`, `draft-stg.imbleau.art` and `draft.imbleau.art`
+for dev, staging and production respectively. Deploy dev first to release the
+former dev alias before promoting to production. Each mirror reads its own
+environment’s data. No draft records are packaged in the static site.
+
+Dev and staging block crawlers for the entire distribution. In production,
+CloudFront Functions serve a restrictive robots.txt and set the noindex
+header for the draft hostname only. Keep query strings out of access logging.
+CloudFront excludes the code from the cache key and origin request and sends
+a no-referrer policy.
+
+The [private preview](../apps/api/README.md#private-preview) accepts an MCP
+handoff or a one-time link sent by `POST /draft/sign-in`. This route checks
+the mirror origin and uses the same domain rules and SES identities as
+`/forgot`. A separate 15-minute mailbox cooldown applies to viewing links.
+Both email routes share a 30-second global limit. The viewing route returns
+400 for invalid addresses, 429 while limited and 202 on SES acceptance.
+Local development validates addresses without sending mail.
