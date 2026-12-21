@@ -29,7 +29,6 @@ export function gallery(host: string, preview = false) {
 
     return {
         draft,
-        // Leave image loading to the browser, including native lazy loading.
         image: ({ id }: Work) =>
             draft
                 ? client.buildUrl<DraftImageData>({ url: "/draft/{id}/preview", path: { id } })
@@ -44,7 +43,17 @@ export function gallery(host: string, preview = false) {
                 if (data.length < 50) return works
             }
         },
-        logout: () => logout(options),
+        async logout() {
+            // Revocation is idempotent. A throttled gateway may omit CORS headers,
+            // which the browser reports as a network error without a response.
+            for (const delay of [0, 350, 1000]) {
+                if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
+                const { response } = await logout({ client })
+                if (response?.ok) return
+                if (response && response.status < 500 && response.status !== 429) break
+            }
+            throw new Error("unavailable")
+        },
         inquire: (form: FormData) =>
             inquire({
                 ...options,

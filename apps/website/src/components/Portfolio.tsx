@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react"
 import { ArrowLeft, ArrowRight, ArrowUpRight, LockKeyhole, X } from "lucide-react"
 import { highlights, label, status, type Gallery, type Work } from "../gallery"
+import { observeThumbnail } from "../thumbnails"
 import { Inquiry } from "./Inquiry"
 
 const signature = <span className="signature">Roselynn Imbleau</span>
@@ -31,9 +32,10 @@ export function Notice({ state }: { state: "locked" | "loading" | "unavailable" 
 function Painting({ work, site, lazy = false }: { work: Work; site: Gallery; lazy?: boolean }) {
     return (
         <img
-            src={site.image(work)}
+            ref={lazy ? observeThumbnail : undefined}
+            data-thumbnail={lazy ? site.image(work) : undefined}
+            src={lazy ? undefined : site.image(work)}
             alt={work.details.alt_text || work.details.title}
-            loading={lazy ? "lazy" : "eager"}
             crossOrigin={site.draft ? "use-credentials" : "anonymous"}
         />
     )
