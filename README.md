@@ -9,6 +9,9 @@
 The [website](apps/website) uses React, TypeScript, and Vite. A [Rust API](apps/api/README.md)
 built with Axum runs on AWS Lambda and serves both the website and the gallery’s MCP tools.
 
+The software licenses cover the source code only. The artwork, photographs, and gallery
+content remain the property of their respective rights holders.
+
 ## Development
 
 Use the Node.js version in [.nvmrc](.nvmrc) and the pnpm version in [package.json](package.json).
@@ -42,12 +45,9 @@ Licensed under either of
 
 at your option
 
-The artwork, photographs, and gallery content remain the property of their respective
-rights holders and are excluded from these software licenses.
-
 ## Contribution
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+For contribution guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Unless you explicitly state otherwise, any contribution intentionally submitted
 for inclusion in the work by you, as defined in the Apache-2.0 license, shall be
