@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE inquiry_quota SET attempts = attempts + 1 WHERE utc_day = $1 AND attempts < $2;\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ac30e3d2e9233b043d3e153055e42b917aecf310e0448c282c39f146d42686e5"
+}
