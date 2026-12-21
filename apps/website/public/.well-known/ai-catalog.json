@@ -1,0 +1,30 @@
+{
+    "specVersion": "0.9",
+    "host": { "displayName": "RoseLynn Imbleau" },
+    "entries": [
+        {
+            "identifier": "urn:air:imbleau.art:today",
+            "type": "application/json",
+            "displayName": "Painting of the day",
+            "url": "https://api.imbleau.art/today.json",
+            "description": "Daily public painting with title, description, artist, dated links and JPEG. Changes at midnight UTC.",
+            "representativeQueries": ["What is today’s painting?", "Where can I find the daily image?"]
+        },
+        {
+            "identifier": "urn:air:imbleau.art:paintings",
+            "type": "application/json",
+            "displayName": "Published paintings",
+            "url": "https://api.imbleau.art/gallery",
+            "description": "Original artwork, dimensions, medium, availability and prices in US cents.",
+            "representativeQueries": ["Which paintings are available?", "How much does a painting cost?"]
+        },
+        {
+            "identifier": "urn:air:imbleau.art:artist",
+            "type": "application/json",
+            "displayName": "About RoseLynn Imbleau",
+            "url": "https://api.imbleau.art/gallery/profile",
+            "description": "The artist’s current public biography.",
+            "representativeQueries": ["Who is RoseLynn Imbleau?", "What is RoseLynn’s artistic practice?"]
+        }
+    ]
+}

@@ -1,0 +1,40 @@
+name: Read CI mode
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Trusted commit containing the CI toggle
+        type: string
+        required: true
+    outputs:
+      enabled:
+        value: ${{ jobs.read.outputs.enabled }}
+
+permissions:
+  contents: read
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.mode.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+          sparse-checkout: /.github/ci-enabled
+          sparse-checkout-cone-mode: false
+      - name: Read .github/ci-enabled
+        id: mode
+        run: |
+          # Base commits that predate the toggle use full CI.
+          enabled=true
+          if [[ -e .github/ci-enabled ]]; then
+            enabled=$(sed '/^[[:space:]]*#/d' .github/ci-enabled)
+          fi
+          case "$enabled" in
+            true|false) echo "enabled=$enabled" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::.github/ci-enabled must contain true or false"; exit 1 ;;
+          esac

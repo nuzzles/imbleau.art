@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO paintings (id, revision, artwork) VALUES ($1, 1, $2);\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "abc02f918539f3c77054609241a145bc6b8c862687b1da439d2f5ef6d53ab7b4"
+}

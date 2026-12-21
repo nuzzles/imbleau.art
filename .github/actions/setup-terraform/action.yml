@@ -1,0 +1,11 @@
+name: Setup Terraform
+description: Installs the pinned Terraform CLI for CI and deployments
+
+runs:
+  using: composite
+  steps:
+    - name: Setup | Terraform
+      uses: hashicorp/setup-terraform@v4
+      with:
+        terraform_version: 1.15.8
+        terraform_wrapper: false

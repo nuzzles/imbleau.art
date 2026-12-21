@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://imbleau.art/sitemap.xml

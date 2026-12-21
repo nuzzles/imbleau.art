@@ -1,0 +1,14 @@
+[package]
+name = "art_db"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98.1"
+publish = false
+
+[dependencies]
+anyhow = "1"
+aurora-dsql-sqlx-connector = "0.2.3"
+sqlx.workspace = true
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

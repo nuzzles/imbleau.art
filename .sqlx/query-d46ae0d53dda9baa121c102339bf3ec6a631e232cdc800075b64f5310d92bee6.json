@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT artwork FROM paintings WHERE id = $1;\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "artwork",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "paintings",
+            "name": "artwork"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d46ae0d53dda9baa121c102339bf3ec6a631e232cdc800075b64f5310d92bee6"
+}

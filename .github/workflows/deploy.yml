@@ -1,0 +1,323 @@
+name: Deploy Website
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      ref:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-website-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  build-website:
+    name: Build website (${{ inputs.environment }})
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+        env:
+          ART_ENV: ${{ inputs.environment }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: website-${{ inputs.environment }}
+          path: apps/website/dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  build-lambda:
+    name: Build art_api (${{ inputs.environment }})
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.98.1
+          targets: aarch64-unknown-linux-gnu
+
+      - name: Cache Lambda build
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          shared-key: lambda-release-art_api
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Install Cargo Lambda and Zig
+        run: python -m pip install cargo-lambda==1.9.2 ziglang==0.16.0
+
+      - name: Build Lambda
+        run: |
+          cargo lambda build --package art_api --bin art_api --locked --no-default-features --features aws_lambda --profile aws_lambda --arm64 --output-format zip
+          test -f target/lambda/art_api/bootstrap.zip
+
+      - name: Upload Lambda
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-${{ inputs.environment }}
+          path: target/lambda/art_api/bootstrap.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    name: Deploy ${{ inputs.environment }}
+    needs: [build-website, build-lambda]
+    outputs:
+      api_url: ${{ steps.terraform.outputs.api_url }}
+      website_url: ${{ steps.terraform.outputs.website_url }}
+      admin_url: ${{ steps.terraform.outputs.admin_url }}
+    runs-on: ubuntu-24.04
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ steps.terraform.outputs.website_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Check current main revision
+        if: github.event_name == 'workflow_run'
+        run: test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$(git rev-parse HEAD)"
+
+      - name: Download website
+        uses: actions/download-artifact@v4
+        with:
+          name: website-${{ inputs.environment }}
+          path: apps/website/dist/
+
+      - name: Download API
+        uses: actions/download-artifact@v4
+        with:
+          name: api-${{ inputs.environment }}
+          path: artifacts/api/
+
+      - uses: ./.github/actions/setup-terraform
+      - uses: ./.github/actions/setup-sqlx
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+          mask-aws-account-id: true
+
+      - name: Pin initial live version
+        id: initial
+        env:
+          FUNCTION_NAME: imbleau_art_api_${{ inputs.environment }}
+        run: |
+          if version=$(aws lambda get-alias --function-name "$FUNCTION_NAME" --name live --query FunctionVersion --output text 2>/dev/null); then
+            :
+          elif aws lambda get-function --function-name "$FUNCTION_NAME" >/dev/null 2>&1; then
+            version=$(aws lambda publish-version --function-name "$FUNCTION_NAME" --query Version --output text)
+          else
+            version=1
+          fi
+          echo "api_version=$version" >> "$GITHUB_OUTPUT"
+          echo "principal=$(aws sts get-caller-identity --query Arn --output text)" >> "$GITHUB_OUTPUT"
+
+      - name: Plan infrastructure
+        working-directory: terraform
+        env:
+          TF_VAR_gallery_inquiry_to: ${{ secrets.GALLERY_INQUIRY_TO }}
+          TF_VAR_lambda_zip_path: ../artifacts/api/bootstrap.zip
+          TF_VAR_migration_principal_arn: ${{ vars.MIGRATION_PRINCIPAL_ARN || steps.initial.outputs.principal }}
+          TF_VAR_live_initial_version: ${{ steps.initial.outputs.api_version }}
+          TARGET: ${{ inputs.environment }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          terraform init -input=false -reconfigure -lockfile=readonly -backend-config="backend-configs/$TARGET.hcl"
+          terraform plan -input=false -lock-timeout=5m -var-file="environments/$TARGET.tfvars" -out=deployment.tfplan
+
+      - name: Apply infrastructure
+        id: terraform
+        working-directory: terraform
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          terraform apply -input=false -lock-timeout=5m deployment.tfplan
+          echo "api_url=$(terraform output -raw api_url)" >> "$GITHUB_OUTPUT"
+          echo "admin_url=$(terraform output -raw admin_url)" >> "$GITHUB_OUTPUT"
+          echo "website_url=$(terraform output -raw website_url)" >> "$GITHUB_OUTPUT"
+          echo "BUCKET=$(terraform output -raw bucket_name)" >> "$GITHUB_ENV"
+          echo "DISTRIBUTION=$(terraform output -raw cloudfront_distribution_id)" >> "$GITHUB_ENV"
+          echo "ORIGIN=https://$(terraform output -raw distribution_domain_name)" >> "$GITHUB_ENV"
+
+      - name: Prepare migration settings
+        id: migrations
+        run: |
+          echo "role=$(terraform -chdir=terraform output -raw migration_role_arn)" >> "$GITHUB_OUTPUT"
+          echo "endpoint=$(terraform -chdir=terraform output -raw dsql_endpoint)" >> "$GITHUB_OUTPUT"
+          echo "api_role=$(terraform -chdir=terraform output -raw api_role_arn)" >> "$GITHUB_OUTPUT"
+
+      - name: Assume schema migration role
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ steps.migrations.outputs.role }}
+          role-chaining: true
+          role-skip-session-tagging: true
+          aws-region: us-east-1
+          mask-aws-account-id: true
+
+      - name: Migrate gallery schema and grant API access
+        env:
+          DSQL_ENDPOINT: ${{ steps.migrations.outputs.endpoint }}
+          API_ROLE_ARN: ${{ steps.migrations.outputs.api_role }}
+        run: scripts/migrate-dsql.sh --grant-api
+
+      - name: Restore deployment credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+          mask-aws-account-id: true
+
+      - name: Smoke API candidate before activation
+        run: |
+          function_name=$(terraform -chdir=terraform output -raw api_function_name)
+          version=$(terraform -chdir=terraform output -raw api_version)
+          aws lambda invoke --function-name "$function_name" --qualifier "$version" \
+            --cli-binary-format raw-in-base64-out \
+            --payload '{"version":"2.0","routeKey":"$default","rawPath":"/health","rawQueryString":"","headers":{},"requestContext":{"stage":"$default","http":{"method":"GET","path":"/health","protocol":"HTTP/1.1","sourceIp":"127.0.0.1","userAgent":"deploy"}},"isBase64Encoded":false}' \
+            "$RUNNER_TEMP/candidate.json" | jq -e 'has("FunctionError") | not'
+          jq -e '.statusCode == 200 and (.body | fromjson | .status == "ok")' "$RUNNER_TEMP/candidate.json"
+
+      - name: Activate API candidate
+        run: |
+          function_name=$(terraform -chdir=terraform output -raw api_function_name)
+          version=$(terraform -chdir=terraform output -raw api_version)
+          aws lambda update-alias --function-name "$function_name" --name live --function-version "$version" >/dev/null
+
+      - name: Check API authentication and database access
+        working-directory: terraform
+        run: |
+          api=$(terraform output -raw api_url)
+          curl -fsS --retry 20 --retry-delay 5 --retry-all-errors "$api/health" | jq -e '.status == "ok"'
+          curl -fsSL -H 'Accept: text/html' "$api/" | grep -q 'Swagger UI'
+          curl -fsS "$api/openapi.json" | jq -e '
+            .components.securitySchemes.service_api_key.name == "X-API-Key" and
+            .paths["/mcp"].post.security[0].service_api_key == []'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$api/whoami")" = 401
+          key=$(aws secretsmanager get-secret-value --secret-id "$(terraform output -raw artist_secret_arn)" \
+            --query SecretString --output text)
+          echo "::add-mask::$key"
+          gallery() {
+            printf 'X-API-Key: %s\n' "$key" | curl -fsS --retry 4 --retry-all-errors -H @- "$@"
+          }
+          gallery "$api/whoami" | jq -e '.role == "artist"'
+          gallery "$api/paintings" | jq -e 'type == "array"'
+          gallery "$api/mcp" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
+            | jq -e 'any(.result.tools[]; .name == "attach_photo")'
+
+      - name: Publish assets and upload HTML last
+        working-directory: apps/website/dist
+        run: |
+          if [ "${{ inputs.environment }}" != prod ]; then
+            printf 'User-agent: *\nDisallow: /\n' > robots.txt
+          fi
+          aws s3 sync assets "s3://$BUCKET/assets" --only-show-errors \
+            --cache-control 'public, max-age=31536000, immutable'
+          aws s3 sync . "s3://$BUCKET" --delete --only-show-errors \
+            --exclude '*.html' --exclude 'assets/*' \
+            --cache-control 'public, max-age=0, must-revalidate, s-maxage=86400'
+          for file in admin.html about.html contact.html today.html index.html; do
+            aws s3 cp "$file" "s3://$BUCKET/$file" --only-show-errors \
+            --cache-control 'no-cache, no-store, must-revalidate, no-transform' \
+            --content-type 'text/html; charset=utf-8'
+          done
+
+      - name: Invalidate CloudFront
+        run: |
+          id=$(aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION" \
+            --paths '/*' --query 'Invalidation.Id' --output text)
+          aws cloudfront wait invalidation-completed --distribution-id "$DISTRIBUTION" --id "$id"
+
+      - name: Verify deployed HTML and JavaScript
+        working-directory: apps/website/dist
+        run: |
+          for file in index.html assets/*.js; do
+            curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors \
+              "$ORIGIN/${file#index.html}" -o "$RUNNER_TEMP/deployed"
+            cmp "$file" "$RUNNER_TEMP/deployed"
+          done
+
+  watch:
+    name: Smoke (${{ matrix.site }}, ${{ inputs.environment }})
+    needs: deploy
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [website, api]
+    env:
+      WEBSITE_URL: ${{ needs.deploy.outputs.website_url }}
+      API_URL: ${{ needs.deploy.outputs.api_url }}
+    steps:
+      - name: Check public route returns HTTP 200
+        run: |
+          case "${{ matrix.site }}" in
+            website) url="$WEBSITE_URL" ;;
+            api) url="$API_URL/health" ;;
+          esac
+          test -n "$url"
+          status=$(curl --fail --silent --show-error --location \
+            --retry 12 --retry-delay 5 --retry-all-errors \
+            --output /dev/null --write-out '%{http_code}' "$url")
+          if [ "$status" != "200" ]; then
+            echo "${{ matrix.site }} returned HTTP $status at $url" >&2
+            exit 1
+          fi
+          echo "${{ matrix.site }} returned HTTP 200 at $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check authentication boundary
+        if: matrix.site == 'api'
+        run: |
+          status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$API_URL/whoami")
+          test "$status" = 401
+          curl -fsS "$API_URL/gallery" | jq -e 'all(.[]; .visibility == "published" and .details.availability != "private")'
+
+      - name: Verify admin and public metadata
+        if: matrix.site == 'website'
+        env:
+          ADMIN_URL: ${{ needs.deploy.outputs.admin_url }}
+        run: |
+          admin="$ADMIN_URL"
+          curl -fsSI --retry 12 --retry-all-errors --retry-delay 5 "$admin/" | grep -i '^x-robots-tag: noindex'
+          curl -fsS "$admin/robots.txt" | grep -Fx 'Disallow: /'
+          test "$(curl -sS -H "Origin: $admin" -o /dev/null -w '%{http_code}' "$API_URL/draft")" = 401
+          curl -fsS "$admin/mcp" | grep -q 'noindex'
+          curl -fsS "$WEBSITE_URL/today" | grep -q 'https://imbleau.art/today'
+          for ext in jpg json; do
+            test "$(curl -sS -o /dev/null -w '%{redirect_url}' "$WEBSITE_URL/today.$ext")" = "$API_URL/today.$ext"
+          done
+          curl -fsS "$WEBSITE_URL/about" | grep -q 'https://imbleau.art/about'
+          curl -fsS "$WEBSITE_URL/.well-known/ai-catalog.json" | jq -e '.entries | length > 0'

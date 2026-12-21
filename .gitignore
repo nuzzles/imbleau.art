@@ -1,0 +1,20 @@
+node_modules/
+.pnpm-store/
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+
+# Terraform runtime, state and local plans
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.auto.tfvars*
+terraform.tfvars*
+
+target/

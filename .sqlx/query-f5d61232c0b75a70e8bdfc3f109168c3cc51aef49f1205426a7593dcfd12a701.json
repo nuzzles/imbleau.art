@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO draft_access (digest, expires_at) VALUES ($1, $2);\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f5d61232c0b75a70e8bdfc3f109168c3cc51aef49f1205426a7593dcfd12a701"
+}

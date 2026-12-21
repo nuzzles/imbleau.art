@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE recovery SET next_send=$2 WHERE mailbox=$1 AND next_send <= $3;\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bf68afc899f47437175c90c8dd113c0e2c19d389b1a044c8c018aaea56b38533"
+}

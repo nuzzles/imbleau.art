@@ -1,0 +1,253 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, closed]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+concurrency:
+  # A merged PR's ref_name becomes the base branch. Keep using its original PR group.
+  group: ci-${{ github.event.number && format('{0}/merge', github.event.number) || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  ci-mode:
+    if: github.event_name == 'push' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
+    uses: ./.github/workflows/ci-mode.yml
+    with:
+      ref: ${{ github.event.pull_request.base.sha || github.sha }}
+
+  node-check:
+    name: check (frontend workspace)
+    needs: ci-mode
+    if: needs.ci-mode.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Check | Frontend workspace
+        run: pnpm format:check && pnpm lint && pnpm typecheck
+
+  node-test:
+    name: test (frontend workspace)
+    needs: ci-mode
+    if: needs.ci-mode.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Test | Frontend workspace
+        run: pnpm test
+
+  node-build:
+    name: build (website)
+    needs: ci-mode
+    if: needs.ci-mode.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+  terraform-format:
+    name: format (terraform)
+    needs: ci-mode
+    if: needs.ci-mode.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-terraform
+      - run: terraform fmt -check -recursive terraform
+
+  rust-audit:
+    name: audit (Rust dependencies)
+    needs: ci-mode
+    if: needs.ci-mode.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit@0.23.0
+      - run: cargo audit
+
+  rustfmt:
+    name: format (rust)
+    needs: ci-mode
+    if: needs.ci-mode.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup | Checkout
+        uses: actions/checkout@v7
+      - name: Setup | Toolchain
+        uses: ./.github/actions/setup-toolchain
+        with:
+          toolchain: nightly
+          components: rustfmt
+      - name: Format | Rust
+        run: cargo +nightly fmt --all -- --check
+
+  terraform-validate:
+    needs: ci-mode
+    if: needs.ci-mode.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        root: [terraform, terraform/test-infra]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-terraform
+      - run: terraform -chdir=${{ matrix.root }} init -backend=false -input=false -lockfile=readonly
+      - run: terraform -chdir=${{ matrix.root }} validate
+      - run: terraform -chdir=${{ matrix.root }} test
+
+  clippy:
+    needs: ci-mode
+    if: needs.ci-mode.outputs.enabled == 'true'
+    name: clippy (${{ matrix.feature }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        feature: [local, aws_lambda]
+    steps:
+      - name: Setup | Checkout
+        uses: actions/checkout@v7
+      - name: Setup | Toolchain
+        uses: ./.github/actions/setup-toolchain
+        with:
+          components: clippy
+          cache-shared-key: ${{ matrix.feature }}
+      - name: Lint | ${{ matrix.feature }}
+        run: cargo clippy --workspace --locked --all-targets --no-default-features --features ${{ matrix.feature }} -- -D warnings
+
+  rust-build:
+    needs: ci-mode
+    if: needs.ci-mode.outputs.enabled == 'true'
+    name: build (${{ matrix.feature }})
+    runs-on: ubuntu-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+    strategy:
+      fail-fast: false
+      matrix:
+        feature: [local, aws_lambda]
+    steps:
+      - name: Setup | Checkout
+        uses: actions/checkout@v7
+      - name: Setup | Toolchain
+        uses: ./.github/actions/setup-toolchain
+        with:
+          cache-shared-key: ${{ matrix.feature }}
+      - name: Build | ${{ matrix.feature }}
+        run: cargo build --workspace --locked --no-default-features --features ${{ matrix.feature }}
+      - if: matrix.feature == 'local'
+        uses: pnpm/action-setup@v6
+      - if: matrix.feature == 'local'
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Check | Generated website API bindings
+        if: matrix.feature == 'local'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm generate:check
+
+  rust-test:
+    needs: ci-mode
+    if: needs.ci-mode.outputs.enabled == 'true'
+    name: test (${{ matrix.feature }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        feature: [local, aws_lambda]
+    steps:
+      - name: Setup | Checkout
+        uses: actions/checkout@v7
+      - name: Setup | Toolchain
+        uses: ./.github/actions/setup-toolchain
+        with:
+          cache-shared-key: ${{ matrix.feature }}
+      - name: Test | ${{ matrix.feature }}
+        run: cargo test --workspace --locked --no-default-features --features ${{ matrix.feature }}
+        env:
+          CARGO_PROFILE_TEST_DEBUG: 0
+          RUSTFLAGS: -C link-arg=-fuse-ld=mold
+
+  lambda-package:
+    needs: ci-mode
+    if: needs.ci-mode.outputs.enabled == 'true'
+    name: build (lambda-zip, art_api)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup | Checkout
+        uses: actions/checkout@v7
+      - name: Setup | Toolchain
+        uses: ./.github/actions/setup-toolchain
+        with:
+          targets: aarch64-unknown-linux-gnu
+          cache-shared-key: lambda-release-art_api
+      - name: Setup | Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Setup | Cargo Lambda and Zig
+        run: python -m pip install cargo-lambda==1.9.2 ziglang==0.16.0
+      - name: Build | Lambda artifact
+        run: |
+          cargo lambda build --package art_api --bin art_api --locked --no-default-features --features aws_lambda --profile aws_lambda --arm64 --output-format zip
+          test -f target/lambda/art_api/bootstrap.zip
+
+  integration:
+    needs: ci-mode
+    if: needs.ci-mode.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16.10
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1/postgres
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: ./.github/actions/setup-sqlx
+      - run: scripts/migrate-postgres.sh
+      - run: SQLX_OFFLINE=false cargo sqlx prepare --check --workspace -- --all-targets --locked
+      - run: cargo test --locked -p art_db -p art_api -- --ignored
+      - run: cargo build --locked -p art_api
+      - run: node --test scripts/api-integration.test.mjs

@@ -1,0 +1,7 @@
+Your gallery editing API Key is
+
+{key}
+
+Keep this private. Anyone with this key can change the gallery. Never paste it in a conversation or forward this message.
+
+Go to {origin}/mcp for MCP setup instructions.
