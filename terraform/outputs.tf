@@ -14,7 +14,7 @@ output "website_url" {
 }
 
 output "distribution_domain_name" {
-  description = "CloudFront hostname for verification independent of Cloudflare Access."
+  description = "CloudFront hostname for verifying deployed files independently of the site DNS record."
   value       = aws_cloudfront_distribution.site.domain_name
 }
 
