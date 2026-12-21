@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AdminPortraitData, AdminPortraitErrors, AdminPortraitResponses, AdminProfileData, AdminProfileResponses, ChangeStatusData, ChangeStatusErrors, ChangeStatusResponses, CreateData, CreateErrors, CreateResponses, DecideProfileData, DecideProfileErrors, DecideProfileResponses, DraftCatalogData, DraftCatalogErrors, DraftCatalogResponses, DraftImageData, DraftImageErrors, DraftImageResponses, EditData, EditErrors, EditResponses, EmailSetupData, EmailSetupErrors, EmailSetupResponses, ExchangeData, ExchangeErrors, ExchangeResponses, ForgotData, ForgotErrors, ForgotResponses, GalleryCatalogData, GalleryCatalogResponses, GalleryImageData, GalleryImageErrors, GalleryImageResponses, GalleryWorkData, GalleryWorkErrors, GalleryWorkResponses, HealthData, HealthResponses, InquireData, InquireErrors, InquireResponses, ListData, ListErrors, ListResponses, LogoutData, LogoutResponses, McpData, McpErrors, McpResponses, PreviewData, PreviewErrors, PreviewResponses, PublicPortraitData, PublicPortraitErrors, PublicPortraitResponses, PublicProfileData, PublicProfileResponses, ReadData, ReadErrors, ReadResponses, RequestDraftLinkData, RequestDraftLinkErrors, RequestDraftLinkResponses, SaveProfileData, SaveProfileErrors, SaveProfileResponses, SetupGuideData, SetupGuideResponses, SignedInData, SignedInResponses, UploadData, UploadErrors, UploadResponses, WhoamiData, WhoamiErrors, WhoamiResponses } from './types.gen';
+import type { AdminPortraitData, AdminPortraitErrors, AdminPortraitResponses, AdminProfileData, AdminProfileResponses, ChangeStatusData, ChangeStatusErrors, ChangeStatusResponses, CreateData, CreateErrors, CreateResponses, DailyArtData, DailyArtErrors, DailyArtResponses, DailyImageData, DailyImageErrors, DailyImageResponses, DecideProfileData, DecideProfileErrors, DecideProfileResponses, DraftCatalogData, DraftCatalogErrors, DraftCatalogResponses, DraftImageData, DraftImageErrors, DraftImageResponses, EditData, EditErrors, EditResponses, EmailSetupData, EmailSetupErrors, EmailSetupResponses, ExchangeData, ExchangeErrors, ExchangeResponses, ForgotData, ForgotErrors, ForgotResponses, GalleryCatalogData, GalleryCatalogResponses, GalleryImageData, GalleryImageErrors, GalleryImageResponses, GalleryWorkData, GalleryWorkErrors, GalleryWorkResponses, HealthData, HealthResponses, InquireData, InquireErrors, InquireResponses, ListData, ListErrors, ListResponses, LogoutData, LogoutResponses, McpData, McpErrors, McpResponses, PreviewData, PreviewErrors, PreviewResponses, PublicPortraitData, PublicPortraitErrors, PublicPortraitResponses, PublicProfileData, PublicProfileResponses, ReadData, ReadErrors, ReadResponses, RequestDraftLinkData, RequestDraftLinkErrors, RequestDraftLinkResponses, SaveProfileData, SaveProfileErrors, SaveProfileResponses, SetupGuideData, SetupGuideResponses, SignedInData, SignedInResponses, UploadData, UploadErrors, UploadResponses, WhoamiData, WhoamiErrors, WhoamiResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -309,6 +309,16 @@ export const upload = <ThrowOnError extends boolean = false>(options: Options<Up
         ...options.headers
     }
 });
+
+/**
+ * Embeddable metadata-free JPEG of the daily painting. Dates use UTC.
+ */
+export const dailyImage = <ThrowOnError extends boolean = false>(options?: Options<DailyImageData, ThrowOnError>) => (options?.client ?? client).get<DailyImageResponses, DailyImageErrors, ThrowOnError>({ url: '/today.jpg', ...options });
+
+/**
+ * Random public painting for today (UTC). Supply all three fields to revisit a date.
+ */
+export const dailyArt = <ThrowOnError extends boolean = false>(options?: Options<DailyArtData, ThrowOnError>) => (options?.client ?? client).get<DailyArtResponses, DailyArtErrors, ThrowOnError>({ url: '/today.json', ...options });
 
 /**
  * Verify the artist key.

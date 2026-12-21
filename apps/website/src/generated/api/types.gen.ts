@@ -28,6 +28,16 @@ export type Change = {
     visibility?: Visibility | null;
 };
 
+export type DailyArt = Details & {
+    artist: string;
+    date: string;
+    id: string;
+    image: string;
+    json: string;
+    painting: string;
+    permalink: string;
+};
+
 export type Decision = 'publish' | 'discard';
 
 export type Details = {
@@ -889,6 +899,68 @@ export type UploadResponses = {
 };
 
 export type UploadResponse = UploadResponses[keyof UploadResponses];
+
+export type DailyImageData = {
+    body?: never;
+    path?: never;
+    query?: {
+        year?: number;
+        month?: number;
+        day?: number;
+    };
+    url: '/today.jpg';
+};
+
+export type DailyImageErrors = {
+    /**
+     * Invalid, partial or future date
+     */
+    400: unknown;
+    /**
+     * No public painting available
+     */
+    404: unknown;
+};
+
+export type DailyImageResponses = {
+    /**
+     * Daily painting
+     */
+    200: Blob | File;
+};
+
+export type DailyImageResponse = DailyImageResponses[keyof DailyImageResponses];
+
+export type DailyArtData = {
+    body?: never;
+    path?: never;
+    query?: {
+        year?: number;
+        month?: number;
+        day?: number;
+    };
+    url: '/today.json';
+};
+
+export type DailyArtErrors = {
+    /**
+     * Invalid, partial or future date
+     */
+    400: unknown;
+    /**
+     * No public painting available
+     */
+    404: unknown;
+};
+
+export type DailyArtResponses = {
+    /**
+     * The day's work with current public details and dated links
+     */
+    200: DailyArt;
+};
+
+export type DailyArtResponse = DailyArtResponses[keyof DailyArtResponses];
 
 export type WhoamiData = {
     body?: never;

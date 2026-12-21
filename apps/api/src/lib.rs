@@ -1,4 +1,5 @@
 mod auth;
+mod daily;
 mod draft;
 pub use art_db as db;
 mod gallery;
@@ -27,7 +28,7 @@ use utoipa_swagger_ui::SwaggerUi;
 #[derive(OpenApi)]
 #[openapi(
     info(title = "imbleau.art Gallery API", description = "Browse published works and send inquiries without a key. Use the artist key to manage paintings and photos. Gallery administration requires a browser session issued through email or MCP."),
-    paths(health, draft::setup_guide, draft::email_setup, profile::public_profile, profile::public_portrait, profile::admin_profile, profile::admin_portrait, profile::save_profile, profile::decide_profile, draft::change_status, draft::signed_in, draft::catalog, draft::sign_in, draft::image, draft::exchange, draft::logout, public::catalog, public::work, public::image, public::inquire, whoami, auth::forgot, list, read, create, edit, upload, preview, mcp::service),
+    paths(health, daily::daily_art, daily::daily_image, draft::setup_guide, draft::email_setup, profile::public_profile, profile::public_portrait, profile::admin_profile, profile::admin_portrait, profile::save_profile, profile::decide_profile, draft::change_status, draft::signed_in, draft::catalog, draft::sign_in, draft::image, draft::exchange, draft::logout, public::catalog, public::work, public::image, public::inquire, whoami, auth::forgot, list, read, create, edit, upload, preview, mcp::service),
     modifiers(&SecurityAddon),
     tags((name = "Service"), (name = "Drafts", description = "Gallery administration through email or MCP"), (name = "Gallery"), (name = "Paintings"), (name = "Photos"), (name = "MCP"))
 )]
@@ -61,6 +62,17 @@ pub struct App {
     aws: Option<Cloud>,
     key: String,
     origin: String,
+}
+
+impl App {
+    fn site(&self) -> &'static str {
+        match self.origin.as_str() {
+            "https://api.imbleau.art" => "https://imbleau.art",
+            "https://api-dev.imbleau.art" => "https://dev.imbleau.art",
+            "https://api-stg.imbleau.art" => "https://stg.imbleau.art",
+            _ => "http://localhost:5173",
+        }
+    }
 }
 
 struct Cloud {
@@ -301,12 +313,15 @@ pub fn router(app: App) -> anyhow::Result<Router> {
             auth::authenticate,
         ));
     use tower_http::cors::CorsLayer;
-    let site = match app.origin.as_str() {
-        "https://api.imbleau.art" => "https://imbleau.art",
-        "https://api-dev.imbleau.art" => "https://dev.imbleau.art",
-        "https://api-stg.imbleau.art" => "https://stg.imbleau.art",
-        _ => "http://localhost:5173",
-    };
+    let site = app.site();
+    let daily = Router::new()
+        .route("/today.json", get(daily::daily_art))
+        .route("/today.jpg", get(daily::daily_image))
+        .layer(
+            CorsLayer::new()
+                .allow_origin(tower_http::cors::Any)
+                .allow_methods([axum::http::Method::GET, axum::http::Method::HEAD]),
+        );
     let gallery = Router::new()
         .route("/gallery/profile", get(profile::public_profile))
         .route("/gallery/profile/portrait", get(profile::public_portrait))
@@ -325,6 +340,7 @@ pub fn router(app: App) -> anyhow::Result<Router> {
         );
     Ok(private
         .merge(gallery)
+        .merge(daily)
         .merge(draft::routes(&app))
         .route("/", get(index))
         .route("/health", get(health))

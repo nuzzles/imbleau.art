@@ -249,7 +249,7 @@ jobs:
           aws s3 sync . "s3://$BUCKET" --delete --only-show-errors \
             --exclude '*.html' --exclude 'assets/*' \
             --cache-control 'public, max-age=0, must-revalidate, s-maxage=86400'
-          for file in admin.html about.html index.html; do
+          for file in admin.html about.html today.html index.html; do
             aws s3 cp "$file" "s3://$BUCKET/$file" --only-show-errors \
             --cache-control 'no-cache, no-store, must-revalidate, no-transform' \
             --content-type 'text/html; charset=utf-8'
@@ -315,5 +315,9 @@ jobs:
           curl -fsS "$admin/robots.txt" | grep -Fx 'Disallow: /'
           test "$(curl -sS -H "Origin: $admin" -o /dev/null -w '%{http_code}' "$API_URL/draft")" = 401
           curl -fsS "$admin/mcp" | grep -q 'noindex'
+          curl -fsS "$WEBSITE_URL/today" | grep -q 'https://imbleau.art/today'
+          for ext in jpg json; do
+            test "$(curl -sS -o /dev/null -w '%{redirect_url}' "$WEBSITE_URL/today.$ext")" = "$API_URL/today.$ext"
+          done
           curl -fsS "$WEBSITE_URL/about" | grep -q 'https://imbleau.art/about'
           curl -fsS "$WEBSITE_URL/.well-known/ai-catalog.json" | jq -e '.entries | length > 0'

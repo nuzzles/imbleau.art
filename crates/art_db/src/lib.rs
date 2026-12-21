@@ -4,4 +4,5 @@ mod paintings;
 pub mod recovery;
 
 pub use connection::Database;
+mod daily_art;
 pub mod profile;
