@@ -6,6 +6,8 @@ mod gallery;
 pub mod logging;
 mod mcp;
 mod photos;
+#[cfg(feature = "local")]
+pub use photos::backfill;
 mod profile;
 mod public;
 pub mod service;
@@ -78,6 +80,8 @@ impl App {
 
 struct Cloud {
     ses: aws_sdk_sesv2::Client,
+    cdn: aws_sdk_cloudfront::Client,
+    distribution: String,
     s3: aws_sdk_s3::Client,
     bucket: String,
     sender: String,

@@ -114,7 +114,14 @@ pub async fn daily_art(
         id: p.id,
         details: p.details,
         permalink: format!("{}/today?{query}", app.site()),
-        image: format!("{}/today.jpg?{query}", app.origin),
+        image: format!(
+            "{}/today.jpg?{query}",
+            if app.aws.is_some() {
+                app.site()
+            } else {
+                &app.origin
+            }
+        ),
         json: format!("{}/today.json?{query}", app.origin),
     };
     Ok((
@@ -163,15 +170,16 @@ pub async fn daily_image(
     let p = app
         .selection(day.resolve(OffsetDateTime::now_utc().date())?)
         .await?;
-    let bytes = app.read_preview(&p.photo_id.ok_or(Error::Missing)?).await?;
-    let bytes = match query.size {
-        Some(size) => crate::photos::thumbnail(bytes, size as u32)?,
-        None => bytes,
-    };
+    let bytes = app
+        .display(
+            &p.photo_id.ok_or(Error::Missing)?,
+            query.size.map(|size| size as u32),
+        )
+        .await?;
     Ok((
         [
             ("content-type", "image/jpeg"),
-            ("cache-control", "no-store"),
+            ("cache-control", crate::photos::PUBLIC_CACHE),
         ],
         bytes,
     ))

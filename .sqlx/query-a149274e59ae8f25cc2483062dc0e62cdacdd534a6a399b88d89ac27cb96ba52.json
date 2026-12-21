@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO inquiry_quota (utc_day, attempts) VALUES ($1, 1) ON CONFLICT DO NOTHING;\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a149274e59ae8f25cc2483062dc0e62cdacdd534a6a399b88d89ac27cb96ba52"
+}

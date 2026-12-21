@@ -111,10 +111,9 @@ resource "aws_cloudfront_function" "mirror_request" {
         request.uri = "/today.html";
       } else if (request.uri.indexOf("/painting/") === 0) {
         request.uri = "/index.html";
-      } else if (request.uri === "/today.jpg" || request.uri === "/today.json") {
+      } else if (request.uri === "/today.json") {
         var parts = [];
         var fields = ["year", "month", "day"];
-        if (request.uri === "/today.jpg") fields.push("size");
         for (var i = 0; i < fields.length; i++) {
           var key = fields[i];
           var param = request.querystring[key];
@@ -167,6 +166,37 @@ resource "aws_cloudfront_distribution" "site" {
     origin_id                = "s3-${aws_s3_bucket.site.id}"
   }
 
+  # Only these two public routes can reach the API via the site. They retain
+  # the publication check on cache misses. All other paths use private S3.
+  origin {
+    domain_name = local.api_host
+    origin_id   = "public-images"
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+    }
+  }
+
+  dynamic "ordered_cache_behavior" {
+    for_each = ["/gallery/*/preview", "/today.jpg"]
+    content {
+      path_pattern               = ordered_cache_behavior.value
+      target_origin_id           = "public-images"
+      allowed_methods            = ["GET", "HEAD"]
+      cached_methods             = ["GET", "HEAD"]
+      cache_policy_id            = aws_cloudfront_cache_policy.images.id
+      response_headers_policy_id = aws_cloudfront_response_headers_policy.site.id
+      viewer_protocol_policy     = "redirect-to-https"
+
+      function_association {
+        event_type   = "viewer-request"
+        function_arn = aws_cloudfront_function.public_image.arn
+      }
+    }
+  }
+
   default_cache_behavior {
     allowed_methods            = ["GET", "HEAD", "OPTIONS"]
     cached_methods             = ["GET", "HEAD", "OPTIONS"]
@@ -191,15 +221,11 @@ resource "aws_cloudfront_distribution" "site" {
 
   custom_error_response {
     error_code            = 403
-    response_code         = 200
-    response_page_path    = "/index.html"
     error_caching_min_ttl = 0
   }
 
   custom_error_response {
     error_code            = 404
-    response_code         = 200
-    response_page_path    = "/index.html"
     error_caching_min_ttl = 0
   }
 

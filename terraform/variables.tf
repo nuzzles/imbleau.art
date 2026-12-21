@@ -29,3 +29,25 @@ variable "live_initial_version" {
   type        = string
   default     = "1"
 }
+
+variable "previous_artist_secret_arn" {
+  description = "Previous artist ARN from this environment's state, only on the first SecureString deployment."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.previous_artist_secret_arn == "" || startswith(var.previous_artist_secret_arn, "arn:aws:secretsmanager:us-east-1:${data.aws_caller_identity.current.account_id}:secret:${local.api_name}/artist-")
+    error_message = "The prior secret must belong to this account and environment."
+  }
+}
+
+variable "previous_artist_key" {
+  description = "Ephemeral migration input for an existing environment."
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+  default     = null
+  validation {
+    condition     = var.previous_artist_secret_arn == "" || try(length(var.previous_artist_key), 0) == 48
+    error_message = "Supply the previous gallery key during migration."
+  }
+}

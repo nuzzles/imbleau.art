@@ -143,7 +143,8 @@ jobs:
           echo "api_version=$version" >> "$GITHUB_OUTPUT"
           echo "principal=$(aws sts get-caller-identity --query Arn --output text)" >> "$GITHUB_OUTPUT"
 
-      - name: Plan infrastructure
+      - name: Plan and apply infrastructure
+        id: terraform
         working-directory: terraform
         env:
           TF_VAR_lambda_zip_path: ../artifacts/api/bootstrap.zip
@@ -153,15 +154,24 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           terraform init -input=false -reconfigure -lockfile=readonly -backend-config="backend-configs/$TARGET.hcl"
+          # Existing states expose the previous ARN only until the first cutover.
+          # Terraform reads the value ephemerally and never writes it to the plan.
+          TF_VAR_previous_artist_secret_arn=$(terraform output -json | jq -r '.artist_secret_arn.value // ""')
+          export TF_VAR_previous_artist_secret_arn
+          if [ -n "$TF_VAR_previous_artist_secret_arn" ]; then
+            TF_VAR_previous_artist_key=$(aws secretsmanager get-secret-value \
+              --secret-id "$TF_VAR_previous_artist_secret_arn" --query SecretString --output text)
+            echo "::add-mask::$TF_VAR_previous_artist_key"
+            export TF_VAR_previous_artist_key
+          fi
           terraform plan -input=false -lock-timeout=5m -var-file="environments/$TARGET.tfvars" -out=deployment.tfplan
-
-      - name: Apply infrastructure
-        id: terraform
-        working-directory: terraform
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: |
           terraform apply -input=false -lock-timeout=5m deployment.tfplan
+          if [ -n "$TF_VAR_previous_artist_secret_arn" ]; then
+            migrated=$(aws ssm get-parameter --with-decryption --name "$(terraform output -raw artist_parameter_name)" \
+              --query Parameter.Value --output text)
+            test "$migrated" = "$TF_VAR_previous_artist_key"
+            unset migrated TF_VAR_previous_artist_key
+          fi
           echo "api_url=$(terraform output -raw api_url)" >> "$GITHUB_OUTPUT"
           echo "admin_url=$(terraform output -raw admin_url)" >> "$GITHUB_OUTPUT"
           echo "website_url=$(terraform output -raw website_url)" >> "$GITHUB_OUTPUT"
@@ -225,8 +235,8 @@ jobs:
             .components.securitySchemes.service_api_key.name == "X-API-Key" and
             .paths["/mcp"].post.security[0].service_api_key == []'
           test "$(curl -sS -o /dev/null -w '%{http_code}' "$api/whoami")" = 401
-          key=$(aws secretsmanager get-secret-value --secret-id "$(terraform output -raw artist_secret_arn)" \
-            --query SecretString --output text)
+          key=$(aws ssm get-parameter --with-decryption --name "$(terraform output -raw artist_parameter_name)" \
+            --query Parameter.Value --output text)
           echo "::add-mask::$key"
           gallery() {
             printf 'X-API-Key: %s\n' "$key" | curl -fsS --retry 4 --retry-all-errors -H @- "$@"
@@ -253,6 +263,20 @@ jobs:
             --cache-control 'no-cache, no-store, must-revalidate, no-transform' \
             --content-type 'text/html; charset=utf-8'
           done
+
+      - name: Report storage for retention review
+        continue-on-error: true
+        run: |
+          {
+            echo "### Storage inventory"
+            for suffix in "" "-photos"; do
+              aws s3api list-object-versions --bucket "$BUCKET$suffix" --output json |
+                jq -r --arg store "${suffix:-site}" '"- \($store) — \(.Versions | length) versions, \([.Versions[]?.Size] | add // 0) bytes"'
+            done
+            aws lambda list-versions-by-function --function-name "imbleau_art_api_${{ inputs.environment }}" \
+              --query 'Versions[].CodeSize' --output json |
+              jq -r '"- Lambda — \(length) versions including latest, \(add) bytes"'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Invalidate CloudFront
         run: |
@@ -315,8 +339,13 @@ jobs:
           test "$(curl -sS -H "Origin: $admin" -o /dev/null -w '%{http_code}' "$API_URL/draft")" = 401
           curl -fsS "$admin/mcp" | grep -q 'noindex'
           curl -fsS "$WEBSITE_URL/today" | grep -q 'https://imbleau.art/today'
-          for ext in jpg json; do
-            test "$(curl -sS -o /dev/null -w '%{redirect_url}' "$WEBSITE_URL/today.$ext")" = "$API_URL/today.$ext"
-          done
+          test "$(curl -sS -o /dev/null -w '%{redirect_url}' "$WEBSITE_URL/today.json")" = "$API_URL/today.json"
+          # Empty catalogs are valid. Don't select a daily work just to smoke test.
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$WEBSITE_URL/today.jpg?size=1")" = 400
+          id=$(curl -fsS --retry 3 "$API_URL/gallery" | jq -r '.[0].id // empty')
+          if [ -n "$id" ]; then
+            curl -fsS --retry 3 -D "$RUNNER_TEMP/image.headers" -o /dev/null "$WEBSITE_URL/gallery/$id/preview?thumbnail=true"
+            grep -qi '^content-type: image/jpeg' "$RUNNER_TEMP/image.headers"
+          fi
           curl -fsS "$WEBSITE_URL/about" | grep -q 'https://imbleau.art/about'
           curl -fsS "$WEBSITE_URL/.well-known/ai-catalog.json" | jq -e '.entries | length > 0'

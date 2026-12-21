@@ -16,14 +16,15 @@ local = [
     "dep:axum-server", "dep:dotenvy", "dep:rustls",
     "axum/http1", "tokio/net", "tokio/signal", "tracing-subscriber/ansi",
 ]
-aws_lambda = ["dep:lambda_http", "tracing-subscriber/json"]
+aws_lambda = ["dep:aws-sdk-ssm", "dep:lambda_http", "tracing-subscriber/json"]
 
 [dependencies]
 anyhow = "1"
 art_db = { path = "../../crates/art_db" }
 aws-config = "1"
 aws-sdk-s3 = { version = "1", default-features = false, features = ["default-https-client","rt-tokio","rustls"] }
-aws-sdk-secretsmanager = "1"
+aws-sdk-ssm = { version = "1", optional = true }
+aws-sdk-cloudfront = "1"
 aws-sdk-sesv2 = "1"
 axum = { version = "0.8", default-features = false, features = ["tokio","matched-path","json","query","form"] }
 axum-server = { version = "0.8", optional = true, features = ["tls-rustls-no-provider"] }
@@ -48,3 +49,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["f
 utoipa = "6"
 utoipa-swagger-ui = { version = "10", default-features = false, features = ["axum", "vendored"] }
 uuid = { version = "1", features = ["v4", "serde"] }
+
+[[bin]]
+name = "backfill_photos"
+required-features = ["local"]

@@ -263,6 +263,7 @@ try {
     assert.match(page.headers.get("x-robots-tag"), /noindex/)
     assert.equal((await page.json()).find((p) => p.id === id).visibility, "draft")
     assert.equal((await view(image)).status, 200)
+    assert.equal((await view(image + "?thumbnail=true")).headers.get("cache-control"), "private, no-store")
     const works = () => http("GET", "/gallery", undefined, 200, false)
     const publicWork = "/gallery/" + id
     for (const path of ["/paintings", "/paintings/" + id, "/paintings/" + id + "/photo"])
@@ -297,6 +298,9 @@ try {
         visibility: "published",
     })
     assert.deepEqual(await http("GET", publicPhoto, undefined, 200, false), preview)
+    const thumb = await fetch(origin + publicPhoto + "?thumbnail=true")
+    assert.equal(thumb.status, 200)
+    assert.match(thumb.headers.get("cache-control"), /public, max-age=0, s-maxage=60/)
     // Repeated local runs may already have reserved earlier days for archived fixtures.
     let chosen
     for (let n = 0; n < 365 && !chosen; n++) {
@@ -353,6 +357,7 @@ try {
     await http("GET", publicPhoto, undefined, 404, false)
     await http("POST", "/gallery/inquiries", inquiry, 404, false)
     assert.equal((await view(image)).status, 200)
+    assert.equal((await view(image + "?thumbnail=true")).headers.get("cache-control"), "private, no-store")
     await daily("/today.json" + chosen, 404)
     await daily("/today.jpg" + chosen, 404)
     await daily("/today.jpg" + chosen + "&size=360", 404)

@@ -61,13 +61,14 @@ terraform -chdir=terraform/test-infra test
 The same workflow builds the ARM64 Rust Lambda, provisions its regional API Gateway
 hostname and certificate, initializes Aurora DSQL and grants the application role
 read, insert and update privileges. Each environment has a separate private,
-versioned photo bucket, database and Secrets Manager secret.
+versioned photo bucket, database and standard Parameter Store SecureString.
 Promotions ship code and schema only. Artist data stays in its original environment.
-DSQL charges for usage and storage. Secrets Manager and stored objects can incur idle costs.
+DSQL and S3 charge for usage and stored bytes. Lambda uses on-demand compute.
 
 The deployment principal also needs access to Lambda, IAM roles and policies including
 PassRole, API Gateway, CloudWatch Logs, DSQL management, SES identity read access, Secrets
-Manager and the photo bucket. For manual plans set `TF_VAR_lambda_zip_path` to the
+Manager read access during migration, Parameter Store, CloudWatch alarms
+and log metric filters, and the photo bucket. For manual plans set `TF_VAR_lambda_zip_path` to the
 absolute path of the built `bootstrap.zip`. The [deployment workflow](../.github/workflows/deploy.yml)
 pins Cargo Lambda and Zig and shows the build command.
 
@@ -85,8 +86,8 @@ health endpoint directly, then moves `live`. It checks the gateway, authenticati
 database and MCP before uploading the website. A failed migration leaves the
 existing alias in place. Inspect migration history before retrying.
 
-Terraform generates a random key through an ephemeral password and a write-only
-secret version. Only the ARN reaches the Lambda configuration. To revoke access,
+Terraform writes a random key to the environment's standard SecureString
+through a write-only value. Only the parameter name reaches Lambda. To revoke access,
 increment `artist_key_version` in the relevant environment's tfvars and deploy.
 All users of the old key must reconnect. Never print the secret or store it in Git.
 
@@ -158,3 +159,53 @@ Cloudflare dashboard for `imbleau.art` before directing visitors to it.
 
 To withdraw access, remove all forwarding to the recipient.
 Rotate issued keys. Existing sessions remain valid until revoked or expired.
+
+## Controlling costs
+
+The account owner enables the Project cost allocation tag and maintains a
+$5 monthly AWS Budget for both `imbleau-art` and `imbleau-art-test-infra`.
+The existing billing recipient gets actual warnings at 50%, 80% and 100%,
+plus a forecast warning at 100%. Billing can lag or omit untagged charges.
+These alerts do not stop service. Terraform uses the existing `Billing-Alarms`
+SNS topic in us-east-1. Verify its subscription when adopting this project.
+
+Every environment alerts at 500 MB of API data processed in five minutes.
+Production also alerts on three Lambda throttles, three API 5xx responses
+or a blocked daily inquiry in five minutes. The inquiry limit is 25 attempts
+per UTC day per environment, independent of admin mail.
+
+### Existing keys
+
+On first rollout the workflow reads the old secret ARN from the corresponding
+state. It supplies the existing value as a masked, ephemeral Terraform input
+and compares the new parameter before activation. Keep the old secret and
+the previous Lambda version during verification. Once authenticated smoke
+checks pass, schedule the old secret for deletion with a 30-day recovery
+window. A subsequent apply removes the temporary IAM grant.
+
+If cutover fails before activation, keep the alias on the working version.
+Restore a scheduled secret and its scoped grant before rolling back to a
+Secrets Manager build. Keep the additive quota table to preserve recorded
+attempts. Never print parameter values or signed database URLs.
+
+### Image delivery and retention
+
+Upload creates 360, 720 and 1200 px variants from the metadata-free display
+JPEG in the private photo bucket. To populate missing sizes for older photos
+set `PHOTO_BUCKET` to the environment's photo bucket and run
+`cargo run --locked -p art_api --bin backfill_photos` with operator credentials.
+This only reads previews and conditionally creates missing files. It never
+changes publication status or reads originals.
+
+Only public previews and daily JPEGs use the site distribution's API origin.
+The cache excludes cookies and credentials, separates sizes and dates, and
+uses the UTC date for rotating embeds. The origin checks publication on
+every miss. Withdrawing a painting requests invalidation for all its sizes
+and daily JPEGs. Propagation is asynchronous. Shared cache lifetime is capped
+at 60 seconds. Admin responses remain private. The direct API still works.
+
+Review the deployment storage summary periodically. The site expires
+noncurrent versions after 30 days. Unique hashed assets, old photo IDs,
+state versions and Lambda releases can outlive a deploy. Check references
+and rollback needs before removing anything. Never expire active works,
+archived works or original photos based only on age.

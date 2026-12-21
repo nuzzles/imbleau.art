@@ -191,12 +191,14 @@ impl App {
 
     pub async fn edit(&self, change: Change) -> Result<Painting> {
         let mut p = self.get(&change.id).await?;
+        let was_public = crate::public::Audience::Public.includes(&p);
         p.apply_change(change)?;
-        self.save(p).await
+        self.save(p, was_public).await
     }
 
     pub async fn edit_from_admin(&self, edit: PaintingEdit) -> Result<Painting> {
         let mut p = self.get(&edit.id).await?;
+        let was_public = crate::public::Audience::Public.includes(&p);
         if p.visibility == Visibility::Archived || edit.visibility == Visibility::Archived {
             return Err(Error::Bad("Use the delete or restore action"));
         }
@@ -215,11 +217,12 @@ impl App {
         if let Some(data) = edit.image_base64 {
             p.photo_id = Some(self.store_encoded_photo(data).await?);
         }
-        self.save(p).await
+        self.save(p, was_public).await
     }
 
     pub async fn change_status(&self, change: StatusChange) -> Result<Painting> {
         let mut p = self.get(&change.id).await?;
+        let was_public = crate::public::Audience::Public.includes(&p);
         if p.revision != change.revision {
             return Err(Error::Conflict);
         }
@@ -249,10 +252,10 @@ impl App {
             }
             _ => return Err(Error::Bad("This action is unavailable for this painting")),
         }
-        self.save(p).await
+        self.save(p, was_public).await
     }
 
-    pub async fn save(&self, mut p: Painting) -> Result<Painting> {
+    pub(crate) async fn save(&self, mut p: Painting, was_public: bool) -> Result<Painting> {
         p.revision += 1;
         let updated = self
             .db
@@ -260,6 +263,37 @@ impl App {
             .await?;
         if !updated {
             return Err(Error::Conflict);
+        }
+        // A replacement requires withdrawing the work first. Remove all sizes
+        // and dated embeds on that transition, including MCP and admin edits.
+        if was_public
+            && !crate::public::Audience::Public.includes(&p)
+            && let Some(cloud) = &self.aws
+        {
+            use aws_sdk_cloudfront::types::{InvalidationBatch, Paths};
+            let paths = Paths::builder()
+                .quantity(2)
+                .items(format!("/gallery/{}/preview*", p.id))
+                .items("/today.jpg*")
+                .build()
+                .map_err(|_| Error::Internal)?;
+            let batch = InvalidationBatch::builder()
+                .paths(paths)
+                .caller_reference(format!("withdraw-{}-{}", p.id, p.revision))
+                .build()
+                .map_err(|_| Error::Internal)?;
+            if cloud
+                .cdn
+                .create_invalidation()
+                .distribution_id(&cloud.distribution)
+                .invalidation_batch(batch)
+                .send()
+                .await
+                .is_err()
+            {
+                // The edit is committed. Don't invite a retry with a stale revision.
+                tracing::error!("CloudFront invalidation failed, waiting for short cache expiry");
+            }
         }
         Ok(p)
     }

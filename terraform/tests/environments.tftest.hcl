@@ -18,7 +18,10 @@ run "dev" {
       strcontains(aws_cloudfront_function.mirror_request.code, "/admin.html") &&
       strcontains(aws_cloudfront_function.mirror_request.code, "/about.html") &&
       strcontains(aws_cloudfront_function.mirror_request.code, "/contact.html") &&
-      strcontains(aws_cloudfront_function.mirror_request.code, "fields.push(\"size\")") &&
+      strcontains(aws_cloudfront_function.public_image.code, "clean.size") &&
+      aws_cloudfront_cache_policy.images.max_ttl == 60 &&
+      aws_cloudfront_cache_policy.images.min_ttl == 0 &&
+      [for b in aws_cloudfront_distribution.site.ordered_cache_behavior : b.path_pattern] == ["/gallery/*/preview", "/today.jpg"] &&
       output.website_url == "https://dev.imbleau.art" &&
       aws_s3_bucket.site.bucket == "imbleau-art-123456789012-dev" &&
       local.sender == "gallery-dev@${local.zone_name}" &&
@@ -58,6 +61,7 @@ run "prod" {
   assert {
     condition = (
       output.admin_url == "https://admin.imbleau.art" &&
+      length(aws_cloudwatch_metric_alarm.gallery) == 4 &&
       contains(aws_cloudfront_distribution.site.aliases, "admin.imbleau.art") &&
       contains(aws_acm_certificate.site.subject_alternative_names, "admin.imbleau.art") &&
       !cloudflare_dns_record.draft[0].proxied &&

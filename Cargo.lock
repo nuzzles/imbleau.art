@@ -45,9 +45,10 @@ dependencies = [
  "anyhow",
  "art_db",
  "aws-config",
+ "aws-sdk-cloudfront",
  "aws-sdk-s3",
- "aws-sdk-secretsmanager",
  "aws-sdk-sesv2",
+ "aws-sdk-ssm",
  "axum",
  "axum-server",
  "base64 0.22.1",
@@ -253,6 +254,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "aws-sdk-cloudfront"
+version = "1.152.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b754c9dc187999430865ba8455593564d9565f9a31d16a302ce0956faaf305ac"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-smithy-xml",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
 name = "aws-sdk-dsql"
 version = "1.89.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -314,29 +339,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "aws-sdk-secretsmanager"
-version = "1.133.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2b32b4792f73fc433e1b363fc447bd4030464fbef4123ee82c449f5c20c913da"
-dependencies = [
- "arc-swap",
- "aws-credential-types",
- "aws-runtime",
- "aws-smithy-async",
- "aws-smithy-http",
- "aws-smithy-json",
- "aws-smithy-observability",
- "aws-smithy-runtime",
- "aws-smithy-runtime-api",
- "aws-smithy-schema",
- "aws-smithy-types",
- "aws-types",
- "fastrand",
- "regex-lite",
- "tracing",
-]
-
-[[package]]
 name = "aws-sdk-sesv2"
 version = "1.154.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -364,6 +366,29 @@ name = "aws-sdk-signin"
 version = "1.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3743c7da4506ce50f755a8d544303d6e7685d4bf69154764b4d6033f77580a59"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
+name = "aws-sdk-ssm"
+version = "1.143.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "43a9d7c932f09f6e70854900bf9b56da0203137402b5045555e3fde443010004"
 dependencies = [
  "arc-swap",
  "aws-credential-types",
