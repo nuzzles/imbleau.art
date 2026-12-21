@@ -96,9 +96,8 @@ photo locally. Direct HTTP MCP clients must supply the file as base64 themselves
 | Staging     | https://admin-stg.imbleau.art |
 | Production  | https://admin.imbleau.art     |
 
-Open the gallery and enter your approved email address. Both family domains
-(`imbleau.com` and `imbleau.art`) and the single configured artist mailbox
-have the same access. Choose **Email me a sign-in link**. Open the email on the device you want
+Open the gallery, enter an address on exactly `imbleau.com` or `imbleau.art`
+and choose **Email me a sign-in link**. Open the email on the device you want
 to use. The link works once and expires in 15 minutes. Keep it private. Anyone
 with the unused link can edit paintings and the About page. The sign-in email contains
 no API key. Both email and MCP links issue the same editing session. Older read-only
@@ -173,10 +172,9 @@ Public visitors can page through `GET /gallery`, read one published work at
 `GET /gallery/{id}`, load a JPEG from
 `GET /gallery/{id}/preview` and send `name`, `email`, `message` and an optional
 published `painting_id` to `POST /gallery/inquiries`. SES uses the visitor’s
-validated address as Reply-To. After [mail activation](../../terraform/README.md#artist-mail),
-both general and painting inquiries go to the contact alias with a blind copy
-to the original private mailbox. Until then only the original mailbox receives
-inquiries. Local mode validates requests without sending mail.
+validated address as Reply-To. General and painting inquiries go to the
+[contact alias](../../terraform/README.md#artist-mail) with a blind copy to
+the original private mailbox. Local mode validates requests without sending mail.
 
 The public detail and image routes return 404 for missing, draft, private or
 archived works. Only authenticated clients see revisions and only artist key holders see photo IDs.

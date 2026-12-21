@@ -23,18 +23,19 @@ pub struct Recovery {
 }
 
 impl Recovery {
-    pub fn address(self, artist: Option<&str>) -> Option<String> {
+    pub fn address(self) -> Option<String> {
         let email = self.email.trim().to_ascii_lowercase();
-        allowed(&email, artist).then_some(email)
+        allowed(&email).then_some(email)
     }
 }
 
-fn allowed(email: &str, artist: Option<&str>) -> bool {
+fn allowed(email: &str) -> bool {
     let Some((local, domain)) = email.split_once('@') else {
         return false;
     };
-    (matches!(domain, "imbleau.art" | "imbleau.com")
-        || (domain == "gmail.com" && artist == Some(email)))
+    include_str!("../mail-domains.txt")
+        .lines()
+        .any(|allowed| allowed == domain)
         && !local.is_empty()
         && local.len() <= 64
         && !local.starts_with('.')
@@ -47,7 +48,7 @@ fn allowed(email: &str, artist: Option<&str>) -> bool {
 
 /// Request the gallery key and a link to the private setup guide by email.
 ///
-/// Only approved gallery addresses qualify. A successful response does not confirm delivery.
+/// Only addresses on imbleau.art or imbleau.com qualify. A successful response does not confirm delivery.
 #[utoipa::path(post, path = "/forgot", tag = "Service",
     request_body = Recovery,
     responses((status = 202, description = "Request accepted"),
@@ -55,7 +56,7 @@ fn allowed(email: &str, artist: Option<&str>) -> bool {
               (status = 422, description = "Invalid request fields"))
 )]
 pub async fn forgot(State(app): State<Shared>, Json(input): Json<Recovery>) -> StatusCode {
-    if let Some(email) = input.address(app.artist_email.as_deref())
+    if let Some(email) = input.address()
         && deliver(&app, &email, Mail::Setup).await.is_err()
     {
         tracing::error!("Gallery setup mail failed");
@@ -157,44 +158,10 @@ mod tests {
     }
 
     #[test]
-    fn only_the_configured_mailbox_gets_an_exception() {
-        let artist = "example.artist@gmail.com";
-        let address = |value: &str| {
-            Recovery {
-                email: value.into(),
-            }
-            .address(Some(artist))
-        };
-        assert_eq!(
-            address(" Example.Artist@GMAIL.COM ").as_deref(),
-            Some(artist)
-        );
-        assert!(
-            Recovery {
-                email: artist.into()
-            }
-            .address(None)
-            .is_none()
-        );
-        for other in [
-            "other@gmail.com",
-            "example.artist+tag@gmail.com",
-            "exampleartist@gmail.com",
-            "example.artist@gmail.com.example.org",
-            "example.artist@googlemail.com",
-            "example.artist@gmail.com\r\nBcc: other@gmail.com",
-        ] {
-            assert!(address(other).is_none());
-        }
-    }
-
-    #[test]
     fn only_exact_family_domains() {
+        assert!(!allowed("artist@example.org"));
         for domain in ["imbleau.art", "imbleau.com"] {
-            assert!(allowed(
-                &format!("{}+test@{domain}", uuid::Uuid::new_v4()),
-                None
-            ));
+            assert!(allowed(&format!("{}+test@{domain}", uuid::Uuid::new_v4())));
             for bad in [
                 format!("x@{domain}.example.org"),
                 format!("x@other.{domain}"),
@@ -204,7 +171,7 @@ mod tests {
                 format!("x..y@{domain}"),
                 format!("x,y@{domain}"),
             ] {
-                assert!(!allowed(&bad, None));
+                assert!(!allowed(&bad));
             }
         }
     }
@@ -219,7 +186,6 @@ mod tests {
             key: key.clone(),
             origin: "http://127.0.0.1:9000".into(),
             aws: None,
-            artist_email: None,
         })
         .unwrap();
         for path in [

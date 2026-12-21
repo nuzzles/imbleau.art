@@ -171,7 +171,7 @@ export const emailSetup = <ThrowOnError extends boolean = false>(options: Option
 });
 
 /**
- * Send a single-use admin link to an approved gallery address.
+ * Send an admin, single-use preview link to an imbleau.com or imbleau.art mailbox.
  */
 export const requestDraftLink = <ThrowOnError extends boolean = false>(options: Options<RequestDraftLinkData, ThrowOnError>) => (options.client ?? client).post<RequestDraftLinkResponses, RequestDraftLinkErrors, ThrowOnError>({
     url: '/draft/sign-in',
@@ -215,7 +215,7 @@ export const draftImage = <ThrowOnError extends boolean = false>(options: Option
 /**
  * Request the gallery key and a link to the private setup guide by email.
  *
- * Only approved gallery addresses qualify. A successful response does not confirm delivery.
+ * Only addresses on imbleau.art or imbleau.com qualify. A successful response does not confirm delivery.
  */
 export const forgot = <ThrowOnError extends boolean = false>(options: Options<ForgotData, ThrowOnError>) => (options.client ?? client).post<ForgotResponses, ForgotErrors, ThrowOnError>({
     url: '/forgot',

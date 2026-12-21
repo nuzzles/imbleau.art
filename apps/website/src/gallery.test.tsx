@@ -23,7 +23,6 @@ const draft: Work = {
 afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
-    vi.unstubAllEnvs()
 })
 test("keeps public environments on their own published catalog even with a draft query", () => {
     for (const prefix of ["dev", "stg", ""]) {
@@ -253,11 +252,8 @@ test("links to the matching admin site without sharing a key", () => {
     }
 })
 
-test("only offers email on the public footer after forwarding is enabled", () => {
+test("offers email on the public footer only", () => {
     const render = (host: string) => renderToStaticMarkup(<Portfolio site={gallery(host)} works={[]} />)
-    vi.stubEnv("VITE_ARTIST_MAIL_ENABLED", "false")
-    expect(render("imbleau.art")).not.toContain("Reveal email")
-    vi.stubEnv("VITE_ARTIST_MAIL_ENABLED", "true")
     const page = render("imbleau.art")
     expect(page).toMatch(/<footer>.*aria-haspopup="dialog">Reveal email/)
     expect(page).not.toMatch(/mailto:|@imbleau/)

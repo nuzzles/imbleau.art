@@ -198,16 +198,13 @@ fn utf8(s: &str) -> Result<Content> {
         .map_err(|_| Error::Internal)
 }
 
-fn inquiry_destination(inquiry_to: &str, artist_mail_enabled: bool) -> Destination {
+fn inquiry_destination(inquiry_to: &str) -> Destination {
     let contact = concat!("contact", "@", "imbleau.art");
-    if artist_mail_enabled && !inquiry_to.eq_ignore_ascii_case(contact) {
-        Destination::builder()
-            .to_addresses(contact)
-            .bcc_addresses(inquiry_to)
-            .build()
-    } else {
-        Destination::builder().to_addresses(inquiry_to).build()
+    let mut destination = Destination::builder().to_addresses(contact);
+    if !inquiry_to.eq_ignore_ascii_case(contact) {
+        destination = destination.bcc_addresses(inquiry_to);
     }
+    destination.build()
 }
 
 /// Send an inquiry to the artist. Visitors cannot specify the recipient.
@@ -251,10 +248,7 @@ pub async fn inquire(State(app): State<Shared>, Json(input): Json<Inquiry>) -> R
             .ses
             .send_email()
             .from_email_address(&cloud.sender)
-            .destination(inquiry_destination(
-                &cloud.inquiry_to,
-                app.artist_email.is_some(),
-            ))
+            .destination(inquiry_destination(&cloud.inquiry_to))
             .reply_to_addresses(email)
             .content(EmailContent::builder().simple(content).build())
             .send()
@@ -274,17 +268,14 @@ pub async fn inquire(State(app): State<Shared>, Json(input): Json<Inquiry>) -> R
 mod tests {
     use super::*;
     #[test]
-    fn inquiry_keeps_the_private_mailbox_and_only_adds_a_live_alias() {
+    fn inquiry_blind_copies_only_a_distinct_private_recipient() {
         let private = "inquiries@example.org";
         let contact = concat!("contact", "@", "imbleau.art");
-        let before = inquiry_destination(private, false);
-        assert_eq!(before.to_addresses(), &[private]);
-        assert!(before.bcc_addresses().is_empty());
-        let enabled = inquiry_destination(private, true);
-        assert_eq!(enabled.to_addresses(), &[contact]);
-        assert_eq!(enabled.bcc_addresses(), &[private]);
+        let destination = inquiry_destination(private);
+        assert_eq!(destination.to_addresses(), &[contact]);
+        assert_eq!(destination.bcc_addresses(), &[private]);
         assert!(
-            inquiry_destination(contact, true)
+            inquiry_destination(&contact.to_uppercase())
                 .bcc_addresses()
                 .is_empty()
         );

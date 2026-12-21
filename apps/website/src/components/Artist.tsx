@@ -120,7 +120,7 @@ export function Footer({
                 )}
             </nav>
             <nav aria-label="Social media and email">
-                {!site.draft && import.meta.env.VITE_ARTIST_MAIL_ENABLED === "true" && <RevealEmail />}
+                {!site.draft && <RevealEmail />}
                 {socials.map(([name, url]) => (
                     <a key={url} href={url} target="_blank" rel="noopener noreferrer">
                         {name} <ExternalLink size={16} />

@@ -11,13 +11,6 @@ use axum::Router;
 use std::env;
 use tracing::info;
 
-fn artist_email() -> Option<String> {
-    env::var("GALLERY_ARTIST_EMAIL")
-        .ok()
-        .map(|email| email.trim().to_ascii_lowercase())
-        .filter(|email| !email.is_empty())
-}
-
 #[cfg(feature = "aws_lambda")]
 pub async fn configure_lambda() -> anyhow::Result<App> {
     let sdk = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
@@ -31,7 +24,6 @@ pub async fn configure_lambda() -> anyhow::Result<App> {
     Ok(App {
         key,
         origin: env::var("API_ORIGIN")?,
-        artist_email: artist_email(),
         db: db::Database::Dsql(env::var("DSQL_ENDPOINT")?),
         aws: Some(Cloud {
             ses: aws_sdk_sesv2::Client::new(&sdk),
@@ -68,7 +60,6 @@ pub async fn configure_dev() -> anyhow::Result<App> {
         key: env::var("SERVICE_API_KEY")?,
         origin: format!("{scheme}://{host}:{port}"),
         aws: None,
-        artist_email: artist_email(),
     })
 }
 

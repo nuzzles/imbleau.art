@@ -1,13 +1,12 @@
 locals {
-  lambda_name       = "imbleau_art_api_${var.environment}"
-  api_name          = "imbleau-art-api-${var.environment}"
-  api_host          = var.environment == "prod" ? "api.imbleau.art" : "api-${var.environment}.imbleau.art"
-  api_origin        = "https://${local.api_host}"
-  mail_domains      = [local.zone_name, "imbleau.com"]
-  artist_recipients = compact([var.gallery_artist_email])
-  sender_name       = var.environment == "prod" ? "gallery" : "gallery-${var.environment}"
-  sender            = "${local.sender_name}@${local.zone_name}"
-  dsql_host         = "${aws_dsql_cluster.gallery.identifier}.dsql.us-east-1.on.aws"
+  lambda_name  = "imbleau_art_api_${var.environment}"
+  api_name     = "imbleau-art-api-${var.environment}"
+  api_host     = var.environment == "prod" ? "api.imbleau.art" : "api-${var.environment}.imbleau.art"
+  api_origin   = "https://${local.api_host}"
+  mail_domains = split("\n", trimspace(file("${path.module}/../apps/api/mail-domains.txt")))
+  sender_name  = var.environment == "prod" ? "gallery" : "gallery-${var.environment}"
+  sender       = "${local.sender_name}@${local.zone_name}"
+  dsql_host    = "${aws_dsql_cluster.gallery.identifier}.dsql.us-east-1.on.aws"
 }
 
 resource "aws_dsql_cluster" "gallery" {
@@ -118,11 +117,8 @@ resource "aws_iam_role_policy" "api" {
           replace(data.aws_sesv2_email_identity.mail[domain].arn, "identity/", "identity/*@")
         ]])
         Condition = {
-          StringEquals = { "ses:FromAddress" = local.sender }
-          "ForAllValues:StringLike" = { "ses:Recipients" = concat(
-            [for domain in local.mail_domains : "*@${domain}"],
-            local.artist_recipients
-          ) }
+          StringEquals              = { "ses:FromAddress" = local.sender }
+          "ForAllValues:StringLike" = { "ses:Recipients" = [for domain in local.mail_domains : "*@${domain}"] }
         }
       }
     ]
@@ -147,14 +143,13 @@ resource "aws_lambda_function" "api" {
 
   environment {
     variables = {
-      API_ORIGIN           = local.api_origin
-      DSQL_ENDPOINT        = local.dsql_host
-      GALLERY_SECRET_ARN   = aws_secretsmanager_secret.artist.arn
-      GALLERY_KEY_VERSION  = tostring(var.artist_key_version)
-      PHOTO_BUCKET         = aws_s3_bucket.photos.bucket
-      SENDER               = local.sender
-      GALLERY_INQUIRY_TO   = var.gallery_inquiry_to
-      GALLERY_ARTIST_EMAIL = var.gallery_artist_email
+      API_ORIGIN          = local.api_origin
+      DSQL_ENDPOINT       = local.dsql_host
+      GALLERY_SECRET_ARN  = aws_secretsmanager_secret.artist.arn
+      GALLERY_KEY_VERSION = tostring(var.artist_key_version)
+      PHOTO_BUCKET        = aws_s3_bucket.photos.bucket
+      SENDER              = local.sender
+      GALLERY_INQUIRY_TO  = var.gallery_inquiry_to
     }
   }
 

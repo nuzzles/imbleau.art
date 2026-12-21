@@ -35,18 +35,10 @@ variable "gallery_inquiry_to" {
   type        = string
   sensitive   = true
   validation {
-    condition     = can(regex("^[A-Za-z0-9._+-]+@imbleau[.](com|art)$", var.gallery_inquiry_to))
+    condition = (
+      can(regex("^[A-Za-z0-9._+-]+@[^@]+$", var.gallery_inquiry_to)) &&
+      contains(local.mail_domains, element(split("@", var.gallery_inquiry_to), -1))
+    )
     error_message = "Use one mailbox on an approved SES domain."
-  }
-}
-
-variable "gallery_artist_email" {
-  description = "One verified artist mailbox. Empty keeps artist delivery and the contact copy off."
-  type        = string
-  default     = ""
-  sensitive   = true
-  validation {
-    condition     = var.gallery_artist_email == "" || can(regex("^[a-z0-9]+([.][a-z0-9]+)*@gmail[.]com$", var.gallery_artist_email))
-    error_message = "Use one lowercase Gmail address without aliases or wildcards."
   }
 }

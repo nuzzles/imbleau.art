@@ -74,26 +74,10 @@ run "database_and_email_permissions" {
   }
 }
 
-run "exact_artist_recipient" {
-  command = apply
-  plan_options {
-    target = [aws_iam_role_policy.api]
-  }
-  variables {
-    gallery_artist_email = "example.artist@gmail.com"
-  }
-  assert {
-    condition = (
-      jsondecode(aws_iam_role_policy.api.policy).Statement[4].Condition["ForAllValues:StringLike"]["ses:Recipients"] == ["*@imbleau.art", "*@imbleau.com", var.gallery_artist_email]
-    )
-    error_message = "Only the exact artist mailbox may receive SES mail outside the two domains."
-  }
-}
-
-run "no_gmail_wildcard" {
+run "inquiry_requires_an_allowed_domain" {
   command = plan
   variables {
-    gallery_artist_email = "*@gmail.com"
+    gallery_inquiry_to = "inquiries@example.org"
   }
-  expect_failures = [var.gallery_artist_email]
+  expect_failures = [var.gallery_inquiry_to]
 }
