@@ -25,12 +25,12 @@ use utoipa_swagger_ui::SwaggerUi;
 
 #[derive(OpenApi)]
 #[openapi(
-    info(title = "imbleau.art Gallery API", description = "Manage paintings and photos. Authorize with the artist key for this environment."),
-    paths(health, draft::catalog, draft::image, draft::exchange, draft::logout, public::catalog, public::image, public::inquire, whoami, auth::forgot, list, read, create, edit, upload, preview, mcp::service),
+    info(title = "imbleau.art Gallery API", description = "Browse published works and send inquiries without a key. Use the artist key to manage paintings and photos. Private previews require an MCP-issued browser session."),
+    paths(health, draft::catalog, draft::image, draft::exchange, draft::logout, public::catalog, public::work, public::image, public::inquire, whoami, auth::forgot, list, read, create, edit, upload, preview, mcp::service),
     modifiers(&SecurityAddon),
     tags((name = "Service"), (name = "Drafts", description = "Read-only MCP previews in development"), (name = "Gallery"), (name = "Paintings"), (name = "Photos"), (name = "MCP"))
 )]
-struct ApiDoc;
+pub struct ApiDoc;
 
 struct SecurityAddon;
 
@@ -229,12 +229,17 @@ async fn edit(State(app): State<Shared>, Json(change): Json<Change>) -> Result<J
     Ok(Json(app.edit(change).await?))
 }
 
+// OpenAPI binary format makes browsers and Hey API treat these as files.
+#[derive(utoipa::ToSchema)]
+#[schema(value_type = String, format = Binary)]
+struct ImageBytes(#[allow(dead_code)] Vec<u8>);
+
 /// View the JPEG preview without original metadata.
 #[utoipa::path(get, path = "/paintings/{id}/photo", tag = "Photos",
     security(("service_api_key" = [])),
     params(("id" = String, Path, description = "Painting ID")),
     responses(
-        (status = 200, description = "JPEG preview", body = [u8], content_type = "image/jpeg"),
+        (status = 200, description = "JPEG preview", body = inline(ImageBytes), content_type = "image/jpeg"),
         (status = 401, description = "Missing or invalid X-API-Key"),
         (status = 404, description = "Painting or photo not found"),
         (status = 500, description = "Gallery operation failed")
@@ -255,7 +260,7 @@ async fn preview(State(app): State<Shared>, Path(id): Path<String>) -> Result<Re
 #[utoipa::path(put, path = "/paintings/{id}/photo/{revision}", tag = "Photos",
     security(("service_api_key" = [])),
     params(("id" = String, Path, description = "Draft ID"), ("revision" = i64, Path, description = "Current revision")),
-    request_body(content(("image/jpeg"), ("image/png"), ("image/webp"))),
+    request_body(content((inline(ImageBytes) = "image/jpeg"), (inline(ImageBytes) = "image/png"), (inline(ImageBytes) = "image/webp"))),
     responses(
         (status = 200, description = "Painting with current revision", body = Painting),
         (status = 401, description = "Missing or invalid X-API-Key"),
@@ -303,6 +308,7 @@ pub fn router(app: App) -> anyhow::Result<Router> {
     };
     let gallery = Router::new()
         .route("/gallery", get(public::catalog))
+        .route("/gallery/{id}", get(public::work))
         .route("/gallery/{id}/preview", get(public::image))
         .route(
             "/gallery/inquiries",

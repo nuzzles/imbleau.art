@@ -77,8 +77,14 @@ try {
         in: "header",
         name: "X-API-Key",
     })
+    const operationIds = new Set()
     for (const [path, methods] of Object.entries(spec.paths)) {
         for (const op of Object.values(methods)) {
+            assert.ok(
+                op.operationId && !operationIds.has(op.operationId),
+                "Missing or duplicate operation ID at " + path
+            )
+            operationIds.add(op.operationId)
             if (path.startsWith("/draft") && path !== "/draft/session")
                 assert.deepEqual(op.security, [{ draft_view: [] }])
             else if (
@@ -88,6 +94,7 @@ try {
                     "/forgot",
                     "/gallery",
                     "/gallery/inquiries",
+                    "/gallery/{id}",
                     "/gallery/{id}/preview",
                 ].includes(path)
             )
@@ -96,7 +103,10 @@ try {
         }
     }
     assert.ok(spec.paths["/mcp"].post)
-    assert.ok(spec.paths["/paintings/{id}/photo/{revision}"].put.requestBody.content["image/png"])
+    const uploads = spec.paths["/paintings/{id}/photo/{revision}"].put.requestBody.content
+    for (const mime of ["image/jpeg", "image/png", "image/webp"]) assert.equal(uploads[mime].schema.format, "binary")
+    for (const path of ["/gallery/{id}/preview", "/draft/{id}/preview", "/paintings/{id}/photo"])
+        assert.equal(spec.paths[path].get.responses[200].content["image/jpeg"].schema.format, "binary")
     assert.equal((await http("GET", "/health", undefined, 200, false)).status, "ok")
     await http("POST", "/forgot", { email: "ignored@example.org" }, 202, false)
     await http("POST", "/mcp", {}, 401, false)
@@ -170,9 +180,13 @@ try {
     assert.equal((await page.json()).find((p) => p.id === id).visibility, "draft")
     assert.equal((await view(image)).status, 200)
     const works = () => http("GET", "/gallery", undefined, 200, false)
+    const publicWork = "/gallery/" + id
+    for (const path of ["/paintings", "/paintings/" + id, "/paintings/" + id + "/photo"])
+        await http("GET", path, undefined, 401, false)
     const publicPhoto = "/gallery/" + id + "/preview"
     const inquiry = { name: "A visitor", email: "reader@example.org", message: "Test inquiry", painting_id: id }
     assert.ok(!(await works()).some((p) => p.id === id))
+    await http("GET", publicWork, undefined, 404, false)
     await http("GET", publicPhoto, undefined, 404, false)
     await http("POST", "/gallery/inquiries", inquiry, 404, false)
     const preview = await http("GET", "/paintings/" + id + "/photo")
@@ -186,6 +200,11 @@ try {
         (await works()).find((p) => p.id === id),
         { id, details: published.details, visibility: "published" }
     )
+    assert.deepEqual(await http("GET", publicWork, undefined, 200, false), {
+        id,
+        details: published.details,
+        visibility: "published",
+    })
     assert.deepEqual(await http("GET", publicPhoto, undefined, 200, false), preview)
     await http("POST", "/gallery/inquiries", inquiry, 202, false)
     await http("POST", "/gallery/inquiries", { ...inquiry, recipient: "other@example.org" }, 422, false)
@@ -200,6 +219,7 @@ try {
     assert.equal(sold.details.availability, "sold")
     assert.equal((await call("edit_painting", { id, revision: 5, visibility: "archived" })).visibility, "archived")
     assert.ok(!(await works()).some((p) => p.id === id))
+    await http("GET", publicWork, undefined, 404, false)
     await http("GET", publicPhoto, undefined, 404, false)
     await http("POST", "/gallery/inquiries", inquiry, 404, false)
     assert.equal((await view(image)).status, 404)

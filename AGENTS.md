@@ -14,6 +14,11 @@ Use a disposable local database and test key. Never contact real mailboxes in te
 
 Use snake_case for Rust crates, binaries, features and Lambda functions. Use kebab-case for TypeScript packages.
 
+Use the generated Hey API SDK for website requests. After changing the Utoipa
+contract, run `pnpm generate` and commit the changes under
+`apps/website/src/generated/api/`. Never hand-edit the generated client.
+Run `pnpm generate:check` to verify it matches the backend.
+
 Read [database guidance](docs/database-migrations.md) before changing queries or schema.
 Keep SQL in `crates/art_db/sql/`, use checked SQLx file macros and commit generated
 `.sqlx/` metadata with the changes. Never edit applied migrations. Rehearse schema

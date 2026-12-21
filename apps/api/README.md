@@ -93,10 +93,16 @@ and `VITE_LOCAL_API` for Vite (for example, `http://localhost:19071`).
 | PUT /paintings/{id}/photo/{revision} | attach_photo    | Raw JPEG, PNG or WebP up to 4 MiB. MCP uses `image_base64` |
 | GET /paintings/{id}/photo            | view_photo      | Re-encoded JPEG preview without original metadata          |
 
-Public visitors can page through `GET /gallery`, load a JPEG from
+Public visitors can page through `GET /gallery`, read one published work at
+`GET /gallery/{id}`, load a JPEG from
 `GET /gallery/{id}/preview` and send `name`, `email`, `message` and an optional
 published `painting_id` to `POST /gallery/inquiries`. SES uses a fixed destination
 and the visitor’s validated address as Reply-To. Local mode sends nothing.
+
+The public detail and image routes return 404 for missing, draft, private or
+archived works. Only the protected `/paintings` routes expose revision and photo IDs.
+Regenerate the [website bindings](../../CONTRIBUTING.md#website-api-bindings)
+when changing the API contract.
 
 Create with `{"title":"Morning","availability":"available"}`. Details also accept
 `medium`, `dimensions`, `collection`, `description`, `alt_text`, `price_usd_cents` and

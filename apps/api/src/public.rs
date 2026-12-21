@@ -21,6 +21,16 @@ pub struct Work {
     visibility: Visibility,
 }
 
+impl From<Painting> for Work {
+    fn from(p: Painting) -> Self {
+        Self {
+            id: p.id,
+            details: p.details,
+            visibility: p.visibility,
+        }
+    }
+}
+
 pub enum Audience {
     Public,
     Artist,
@@ -40,7 +50,7 @@ impl Audience {
 }
 
 /// Browse up to 50 published works. Private records never appear as cursors.
-#[utoipa::path(get, path="/gallery", tag="Gallery",
+#[utoipa::path(get, path="/gallery", operation_id="gallery_catalog", tag="Gallery",
     params(("after" = Option<String>, Query, description="Last public painting ID")),
     responses((status=200,body=[Work],description="Published works")))]
 pub async fn catalog(
@@ -60,11 +70,7 @@ impl Audience {
                 after: batch.last().map(|p| p.id.clone()),
             };
             for p in batch.into_iter().filter(|p| self.includes(p)) {
-                works.push(Work {
-                    id: p.id,
-                    details: p.details,
-                    visibility: p.visibility,
-                });
+                works.push(Work::from(p));
                 if works.len() == 50 {
                     return Ok(Json(works));
                 }
@@ -76,10 +82,22 @@ impl Audience {
     }
 }
 
-/// Display the published JPEG without camera metadata.
-#[utoipa::path(get, path="/gallery/{id}/preview", tag="Gallery",
+/// Read a published work without revision or storage metadata.
+#[utoipa::path(get, path="/gallery/{id}", operation_id="gallery_work", tag="Gallery",
     params(("id"=String,Path,description="Published painting ID")),
-    responses((status=200,body=[u8],content_type="image/jpeg",description="Display copy"),(status=404,description="Work unavailable")))]
+    responses((status=200,body=Work,description="Published work"),(status=404,description="Work unavailable")))]
+pub async fn work(State(app): State<Shared>, Path(id): Path<String>) -> Result<Json<Work>> {
+    let painting = app.get(&id).await?;
+    if !Audience::Public.includes(&painting) {
+        return Err(Error::Missing);
+    }
+    Ok(Json(Work::from(painting)))
+}
+
+/// Display the published JPEG without camera metadata.
+#[utoipa::path(get, path="/gallery/{id}/preview", operation_id="gallery_image", tag="Gallery",
+    params(("id"=String,Path,description="Published painting ID")),
+    responses((status=200,body=inline(crate::ImageBytes),content_type="image/jpeg",description="Display copy"),(status=404,description="Work unavailable")))]
 pub async fn image(State(app): State<Shared>, Path(id): Path<String>) -> Result<Response> {
     Audience::Public.image(app, id).await
 }

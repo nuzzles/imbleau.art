@@ -1,18 +1,16 @@
-export type Work = {
-    id: string
-    visibility: "draft" | "published"
-    details: {
-        title: string
-        medium?: string | null
-        dimensions?: string | null
-        alt_text?: string | null
-        collection?: string | null
-        description?: string | null
-        price_usd_cents?: number | null
-        gallery_name?: string | null
-        availability: "private" | "available" | "reserved" | "sold" | "gallery" | "on_request"
-    }
-}
+import {
+    draftCatalog,
+    exchange,
+    galleryCatalog,
+    inquire,
+    logout,
+    type DraftImageData,
+    type GalleryImageData,
+    type Work,
+} from "./generated/api"
+import { createClient } from "./generated/api/client"
+
+export type { Work } from "./generated/api"
 
 export function gallery(host: string, preview = false) {
     const draft = host === "draft.imbleau.art" || (host === "localhost" && preview)
@@ -24,34 +22,40 @@ export function gallery(host: string, preview = false) {
               : host === "localhost" || host === "127.0.0.1"
                 ? import.meta.env.VITE_LOCAL_API || "http://localhost:9000"
                 : "https://api-dev.imbleau.art"
-    const base = api + (draft ? "/draft" : "/gallery")
-    async function request(path: string, data?: unknown) {
-        const response = await fetch(base + path, {
-            credentials: draft ? "include" : "omit",
-            redirect: "error",
-            ...(data === undefined
-                ? {}
-                : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }),
-        })
-        if (!response.ok) throw new Error(response.status === 401 ? "locked" : "unavailable")
-        return response
-    }
+    const client = createClient({ baseUrl: api, credentials: draft ? "include" : "omit", redirect: "error" })
+    client.interceptors.error.use((_, response) => new Error(response?.status === 401 ? "locked" : "unavailable"))
+    const options = { client, throwOnError: true } as const
+    const catalog = draft ? draftCatalog : galleryCatalog
+
     return {
         draft,
-        image: (work: Work) => base + "/" + encodeURIComponent(work.id) + "/preview",
+        // Leave image loading to the browser, including native lazy loading.
+        image: ({ id }: Work) =>
+            draft
+                ? client.buildUrl<DraftImageData>({ url: "/draft/{id}/preview", path: { id } })
+                : client.buildUrl<GalleryImageData>({ url: "/gallery/{id}/preview", path: { id } }),
         async load(token: string | null) {
-            if (draft && token) await request("/session", { token })
+            if (draft && token) await exchange({ ...options, body: { token } })
             const works: Work[] = []
             for (;;) {
-                const last = works.at(-1)
-                const response = await request(last ? "?after=" + encodeURIComponent(last.id) : "")
-                const batch: Work[] = await response.json()
-                works.push(...batch)
-                if (batch.length < 50) return works
+                const after = works.at(-1)?.id
+                const { data } = await catalog({ ...options, query: { after } })
+                works.push(...data)
+                if (data.length < 50) return works
             }
         },
-        logout: () => request("/logout", {}),
-        inquire: (form: FormData) => request("/inquiries", Object.fromEntries(form)),
+        logout: () => logout(options),
+        inquire: (form: FormData) =>
+            inquire({
+                ...options,
+                body: {
+                    name: String(form.get("name") ?? ""),
+                    email: String(form.get("email") ?? ""),
+                    message: String(form.get("message") ?? ""),
+                    website: String(form.get("website") ?? ""),
+                    painting_id: form.get("painting_id")?.toString(),
+                },
+            }),
     }
 }
 
