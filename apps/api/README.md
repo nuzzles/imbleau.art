@@ -115,7 +115,14 @@ cookie authorizes the admin routes. The API verifies the admin origin and sessio
 for every protected request. DSQL stores digests and expiration times. Sign out to
 revoke the session. The browser session cannot call MCP or read the gallery key.
 The private `/mcp` page explains Codex Desktop setup and offers to send the key by
-email to an eligible mailbox. The independent `/forgot` API remains available.
+email to an eligible mailbox. Both this page and `/forgot` send the key and a link
+to the same environment’s private guide.
+
+Open a painting and choose **Edit painting** to update the details, price in
+US dollars, availability or visibility. Confirm changes to the public gallery.
+To replace a photo, save the painting as a draft first. Upload a photo, save the
+draft, review it and then change visibility to Published. This temporarily removes
+a previously published work from the public gallery.
 
 Choose a painting to mark it sold or undo a sale. Sold works keep their publication
 state. Deleting archives a painting and removes it from the public site. Restoring
@@ -135,6 +142,7 @@ and `VITE_LOCAL_API` for Vite (for example, `http://localhost:19071`).
 | GET / or /health                     |                 | Public liveness                                            |
 | POST /draft/sign-in                  |                 | Request an admin link from the matching host               |
 | GET /draft                           |                 | All works with revisions, including deleted works          |
+| POST /draft/painting                 |                 | Edit details, visibility and a draft photo by revision     |
 | POST /draft/status                   | change_status   | Sell, undo a sale, delete or restore                       |
 | GET /draft/profile                   | get_profile     | Current preview and revision                               |
 | POST /draft/profile                  | edit_profile    | Save a private biography draft                             |

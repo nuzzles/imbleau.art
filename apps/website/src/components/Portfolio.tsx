@@ -14,6 +14,7 @@ import {
 import { description, failure, paintingSources, highlights, label, status, type Gallery, type Work } from "../gallery"
 import { observeThumbnail } from "../thumbnails"
 import { Inquiry } from "./Inquiry"
+import { PaintingEditor } from "./PaintingEditor"
 import { About } from "./About"
 import { Today, type Selection } from "./Today"
 import { Share } from "./Share"
@@ -116,7 +117,17 @@ const actions = {
     restore: ["Restore as draft", "Return this painting to Drafts? It will stay private."],
 } as const
 
-function Manage({ work, site, updated }: { work: Work; site: Gallery; updated: (work: Work) => void }) {
+function Manage({
+    work,
+    site,
+    updated,
+    edit,
+}: {
+    edit: () => void
+    work: Work
+    site: Gallery
+    updated: (work: Work) => void
+}) {
     const [action, setAction] = useState<Action | null>(null)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState("")
@@ -156,29 +167,36 @@ function Manage({ work, site, updated }: { work: Work; site: Gallery; updated: (
                     </button>
                 </>
             ) : (
-                options.map((item) => (
-                    <button
-                        key={item}
-                        className={item === "delete" ? "danger" : "solid"}
-                        onClick={() => setAction(item)}
-                    >
-                        {item === "delete" ? (
-                            <Trash2 size={18} />
-                        ) : item === "sell" ? (
-                            <CircleCheck size={18} />
-                        ) : (
-                            <RotateCcw size={18} />
-                        )}
-                        {actions[item][0]}
-                    </button>
-                ))
+                <>
+                    {work.visibility !== "archived" && (
+                        <button className="solid" onClick={edit}>
+                            <Pencil size={18} /> Edit painting
+                        </button>
+                    )}
+                    {options.map((item) => (
+                        <button
+                            key={item}
+                            className={item === "delete" ? "danger" : undefined}
+                            onClick={() => setAction(item)}
+                        >
+                            {item === "delete" ? (
+                                <Trash2 size={18} />
+                            ) : item === "sell" ? (
+                                <CircleCheck size={18} />
+                            ) : (
+                                <RotateCcw size={18} />
+                            )}
+                            {actions[item][0]}
+                        </button>
+                    ))}
+                </>
             )}
             {error && <p role="alert">{error}</p>}
         </div>
     )
 }
 
-type Overlay = { kind: "view" | "contact"; work: Work }
+type Overlay = { kind: "view" | "contact" | "edit"; work: Work }
 function Modal({
     overlay,
     site,
@@ -194,6 +212,7 @@ function Modal({
     updated: (work: Work) => void
     close: () => void
 }) {
+    const [saving, setSaving] = useState(false)
     const ref = useRef<HTMLDialogElement>(null)
     useLayoutEffect(() => {
         const dialog = ref.current!
@@ -211,16 +230,19 @@ function Modal({
             ref={ref}
             aria-labelledby="dialog-title"
             className={overlay.kind}
-            onCancel={close}
+            onCancel={(e) => {
+                if (saving) e.preventDefault()
+                else close()
+            }}
             onClick={(e) => {
-                if (e.target === e.currentTarget) close()
+                if (!saving && overlay.kind !== "edit" && e.target === e.currentTarget) close()
             }}
             onKeyDown={(e) => {
                 if (overlay.kind === "view" && ["ArrowRight", "ArrowLeft"].includes(e.key))
                     move(e.key === "ArrowRight" ? 1 : -1)
             }}
         >
-            <button className="close" aria-label="Close" onClick={close}>
+            <button className="close" aria-label="Close" disabled={saving} onClick={close}>
                 <X />
             </button>
             {overlay.kind === "view" ? (
@@ -247,7 +269,13 @@ function Modal({
                             <strong>{status(overlay.work)}</strong>
                         </div>
                         {site.draft && overlay.work.revision && (
-                            <Manage key={overlay.work.id} work={overlay.work} site={site} updated={updated} />
+                            <Manage
+                                edit={() => change({ kind: "edit", work })}
+                                key={overlay.work.id}
+                                work={overlay.work}
+                                site={site}
+                                updated={updated}
+                            />
                         )}
                         {!site.draft && !["sold", "private"].includes(overlay.work.details.availability) && (
                             <button className="solid" onClick={() => change({ kind: "contact", work })}>
@@ -256,6 +284,15 @@ function Modal({
                         )}
                     </div>
                 </div>
+            ) : overlay.kind === "edit" && site.draft ? (
+                <PaintingEditor
+                    work={work}
+                    site={site}
+                    busy={saving}
+                    setBusy={setSaving}
+                    updated={updated}
+                    cancel={() => change({ kind: "view", work })}
+                />
             ) : (
                 <Inquiry site={site} work={work} />
             )}
@@ -375,6 +412,9 @@ export function Portfolio({
                         </div>
                     )}
                     <div>
+                        <a aria-current={guide ? "page" : undefined} href={"/mcp" + suffix}>
+                            MCP setup
+                        </a>
                         <button onClick={signOut}>Sign out</button>
                         {logoutFailed && <span role="alert">Try again</span>}
                     </div>
@@ -392,11 +432,6 @@ export function Portfolio({
                     <a href={bio} aria-current={about ? "page" : undefined}>
                         About
                     </a>
-                    {site.draft && (
-                        <a aria-current={guide ? "page" : undefined} href={"/mcp" + suffix}>
-                            MCP setup
-                        </a>
-                    )}
                     {!site.draft && (
                         <a href="/contact" aria-current={contact ? "page" : undefined}>
                             Contact
@@ -444,7 +479,7 @@ export function Portfolio({
                             <button className="feature" onClick={() => view(hero)}>
                                 <span className="feature-art">
                                     {site.draft && <Badge work={hero} />}
-                                    <Painting site={site} work={hero} key={hero.id} hero />
+                                    <Painting site={site} work={hero} key={hero.id + ":" + hero.revision} hero />
                                     <span className="expand">
                                         <Expand size={20} />
                                         <span className="sr-only">View full painting</span>
@@ -494,7 +529,7 @@ export function Portfolio({
                                 {shown.map((work) => (
                                     <button key={work.id} onClick={() => view(work)}>
                                         {site.draft && <Badge work={work} />}
-                                        <Painting work={work} site={site} lazy />
+                                        <Painting key={work.revision} work={work} site={site} lazy />
                                         <span className="title">{work.details.title}</span>
                                         {label(work) && <span className="sub">{label(work)}</span>}
                                         <span className="price">{status(work)}</span>
@@ -530,6 +565,13 @@ export function Portfolio({
                     works={overlay.kind === "view" && shown.includes(overlay.work) ? shown : visible}
                     updated={(updated) => {
                         setWorks(works.map((w) => (w.id === updated.id ? updated : w)))
+                        if (overlay.kind === "edit") {
+                            if (!matches(updated, visibility)) setVisibility("all")
+                            if (filter !== updated.details.collection) setFilter(null)
+                            setOverlay({ kind: "view", work: updated })
+                            setNotice(updated.details.title + " — Changes saved")
+                            return
+                        }
                         setNotice(
                             updated.details.title +
                                 " — " +

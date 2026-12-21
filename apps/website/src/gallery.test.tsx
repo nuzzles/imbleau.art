@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, expect, test, vi } from "vitest"
 import { SignIn } from "./components/SignIn"
 import { Portfolio } from "./components/Portfolio"
-import { gallery, highlights, label, status, type Work } from "./gallery"
+import { gallery, highlights, label, priceInCents, status, type Work } from "./gallery"
 
 const painting: Work = {
     id: "oil",
@@ -310,4 +310,41 @@ test("opening a public painting directly defers unrelated gallery images", () =>
     expect(html).toContain("oil/preview?thumbnail=true 720w")
     expect(html).toContain("oil/preview 1920w")
     expect(html).not.toContain("second/preview")
+})
+
+test("places setup beside sign out and limits editing to active admin paintings", () => {
+    function render(site: string, work: Work) {
+        return renderToStaticMarkup(
+            <Portfolio site={gallery(site)} works={[{ ...work, revision: 2 }]} initial={work.id} />
+        )
+    }
+    const admin = render("admin-dev.imbleau.art", draft)
+    expect(admin).toMatch(/<aside>.*MCP setup<\/a><button>Sign out<\/button>/)
+    expect(admin).not.toMatch(/<header>.*MCP setup.*<\/header>/)
+    expect(admin).toContain("Edit painting")
+    expect(render("admin-dev.imbleau.art", { ...draft, visibility: "archived" })).not.toContain("Edit painting")
+    expect(render("dev.imbleau.art", painting)).not.toContain("Edit painting")
+})
+test("accepts exact US cents and clears a blank price without rounding or guessing", () => {
+    expect(priceInCents("")).toBeNull()
+    expect(priceInCents("125")).toBe(12500)
+    expect(priceInCents(" 125.1 ")).toBe(12510)
+    expect(priceInCents("1.15")).toBe(115)
+    for (const price of ["0", "-3", "1.155", "1,50", "1e2", "9007199254740992"]) expect(priceInCents(price)).toBeNaN()
+})
+test("saves a painting with an admin session and reports conflicts", async () => {
+    const body = { id: draft.id, revision: 5, details: draft.details, visibility: draft.visibility }
+    const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ ...body, revision: 6 }))
+        .mockResolvedValueOnce(new Response(null, { status: 409 }))
+    vi.stubGlobal("fetch", fetch)
+    const admin = gallery("admin-dev.imbleau.art")
+    expect((await admin.savePainting(body)).revision).toBe(6)
+    const req = fetch.mock.calls[0][0] as Request
+    expect(req.url).toBe("https://api-dev.imbleau.art/draft/painting")
+    expect(req.credentials).toBe("include")
+    expect(req.headers.has("X-API-Key")).toBe(false)
+    expect(await req.json()).toEqual(body)
+    await expect(admin.savePainting(body)).rejects.toThrow("conflict")
 })

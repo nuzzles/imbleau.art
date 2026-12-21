@@ -44,9 +44,7 @@ export function Footer({
             <nav aria-label="Footer">
                 <a href={home}>Gallery</a>
                 <a href={about}>About</a>
-                {site.draft ? (
-                    <a href={site.localPreview ? "/mcp?draft" : "/mcp"}>MCP setup</a>
-                ) : (
+                {!site.draft && (
                     <>
                         <a href="/contact" aria-current={contact ? "page" : undefined}>
                             Contact

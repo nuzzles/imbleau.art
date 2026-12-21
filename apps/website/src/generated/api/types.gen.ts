@@ -81,6 +81,17 @@ export type Painting = {
     visibility: Visibility;
 };
 
+export type PaintingEdit = {
+    details: Details;
+    id: string;
+    /**
+     * Only drafts accept a replacement photo. Save and review it before publishing.
+     */
+    image_base64?: string | null;
+    revision: number;
+    visibility: Visibility;
+};
+
 export type ProfileDecision = {
     action: Decision;
     revision: number;
@@ -92,6 +103,10 @@ export type ProfileEdit = {
      * Optional JPEG, PNG or WebP up to 4 MiB. Omit to keep the existing portrait.
      */
     image_base64?: string | null;
+    /**
+     * Restore the original site portrait in this draft.
+     */
+    reset_portrait?: boolean;
     revision: number;
     summary?: string | null;
 };
@@ -170,6 +185,37 @@ export type LogoutResponses = {
 };
 
 export type LogoutResponse = LogoutResponses[keyof LogoutResponses];
+
+export type SavePaintingData = {
+    body: PaintingEdit;
+    path?: never;
+    query?: never;
+    url: '/draft/painting';
+};
+
+export type SavePaintingErrors = {
+    /**
+     * Invalid painting or photo
+     */
+    400: unknown;
+    /**
+     * Sign in required
+     */
+    401: unknown;
+    /**
+     * Stale revision
+     */
+    409: unknown;
+};
+
+export type SavePaintingResponses = {
+    /**
+     * Updated painting
+     */
+    200: Work;
+};
+
+export type SavePaintingResponse = SavePaintingResponses[keyof SavePaintingResponses];
 
 export type AdminProfileData = {
     body?: never;

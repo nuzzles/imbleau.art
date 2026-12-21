@@ -4,7 +4,6 @@ use axum::{
     extract::State,
     response::{IntoResponse, Response},
 };
-use base64::{Engine, engine::general_purpose::STANDARD};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -39,6 +38,9 @@ pub struct ProfileEdit {
     summary: Option<String>,
     /// Optional JPEG, PNG or WebP up to 4 MiB. Omit to keep the existing portrait.
     image_base64: Option<String>,
+    /// Restore the original site portrait in this draft.
+    #[serde(default)]
+    reset_portrait: bool,
 }
 
 #[derive(Deserialize, ToSchema, JsonSchema)]
@@ -101,7 +103,11 @@ impl App {
             return Err(Error::Conflict);
         }
         let mut content = Contents::read(&row, true)?;
-        if edit.headline.is_none() && edit.summary.is_none() && edit.image_base64.is_none() {
+        if edit.headline.is_none()
+            && edit.summary.is_none()
+            && edit.image_base64.is_none()
+            && !edit.reset_portrait
+        {
             return Err(Error::Bad("Choose a field to edit"));
         }
         if let Some(headline) = edit.headline {
@@ -121,11 +127,13 @@ impl App {
             }
             content.summary = Some(body.to_owned());
         }
-        if let Some(image) = edit.image_base64 {
-            let bytes = STANDARD
-                .decode(image)
-                .map_err(|_| Error::Bad("Invalid image"))?;
-            content.portrait = Some(self.store_photo(bytes).await?);
+        if edit.reset_portrait {
+            if edit.image_base64.is_some() {
+                return Err(Error::Bad("Choose one portrait change"));
+            }
+            content.portrait = None;
+        } else if let Some(image) = edit.image_base64 {
+            content.portrait = Some(self.store_encoded_photo(image).await?);
         }
         row.draft = Some(serde_json::to_string(&content)?);
         self.save_profile(row).await
