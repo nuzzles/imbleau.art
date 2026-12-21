@@ -546,36 +546,82 @@ dialog::backdrop {
     z-index: 1;
 }
 .close:hover,
-.details .controls button:hover {
+.view-actions .controls button:hover {
     background: var(--ink);
     color: white;
 }
-.view {
+/* Keep navigation outside the scrolling content and size the frame independently
+   of the selected painting, including drafts without a photo. */
+.view[open] {
+    display: grid;
     width: min(94vw, 1560px);
+    height: min(94dvh, 72dvh + clamp(32px, 6vw, 128px));
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 32vw, 530px);
+    grid-template-rows: auto minmax(0, 1fr);
+}
+.view-actions {
+    grid-column: 2;
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-height: 68px;
+    padding: 12px 72px 12px 16px;
+    border-bottom: 1px solid var(--line);
+}
+@media (max-width: 379px) {
+    .view-actions .share button {
+        width: 44px;
+        justify-content: center;
+    }
+    .view-actions .share button span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+}
+.view-actions .controls {
+    gap: 8px;
+}
+.view-actions .controls > span {
+    order: 1;
+    margin: 0;
+}
+.view-actions .divider {
+    margin-inline: 1px;
 }
 .viewer {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(340px, 32vw, 530px);
+    display: contents;
 }
 .canvas {
+    grid-area: 1 / 1 / -1 / 2;
     background: #eae8e1;
     display: grid;
-    place-items: center;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     padding: clamp(16px, 3vw, 64px);
 }
-.canvas img {
+.canvas :is(img, .placeholder) {
     width: 100%;
-    height: 72dvh;
+    height: 100%;
     object-fit: contain;
+    aspect-ratio: auto;
 }
 .details {
-    padding: 72px clamp(24px, 3vw, 54px) 38px;
+    padding: 32px clamp(24px, 3vw, 54px) 38px;
     gap: 32px;
     align-items: start;
-    justify-content: center;
+    justify-content: safe center;
     flex-direction: column;
     overflow-wrap: anywhere;
     min-width: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+.details > * {
+    flex-shrink: 0;
 }
 .details > div {
     max-width: 100%;
@@ -666,13 +712,21 @@ textarea {
         padding-left: 0.85rem;
         margin-left: 0.25rem;
     }
-    .viewer {
+    .view[open] {
+        height: 94dvh;
         grid-template-columns: minmax(0, 1fr);
     }
-    .canvas img {
-        height: min(82vw, 55dvh);
+    .view-actions {
+        grid-column: 1;
+    }
+    .viewer {
+        display: block;
+    }
+    .canvas {
+        height: min(86vw, 58dvh);
     }
     .details {
+        overflow: visible;
         padding: 24px;
         gap: 18px;
     }
@@ -808,11 +862,6 @@ textarea {
     .visibility button {
         flex: auto;
         padding-inline: 6px;
-    }
-}
-@media (max-width: 920px) {
-    .canvas {
-        padding-top: 68px;
     }
 }
 .sign-in form,
@@ -1029,26 +1078,6 @@ dialog.edit {
     text-decoration: underline;
     text-decoration-thickness: 1px;
     text-underline-offset: 5px;
-}
-.view-actions {
-    display: flex;
-    align-items: center;
-    width: 100%;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-}
-.view-actions:empty {
-    display: none;
-}
-.view-actions .controls {
-    gap: 8px;
-}
-.view-actions .divider {
-    margin-inline: 1px;
-}
-.view-actions .controls > span {
-    margin-right: 0;
 }
 .daily {
     width: min(100% - var(--gutter) * 2, 1050px);

@@ -348,3 +348,21 @@ test("saves a painting with an admin session and reports conflicts", async () =>
     expect(await req.json()).toEqual(body)
     await expect(admin.savePainting(body)).rejects.toThrow("conflict")
 })
+
+test("keeps both painting arrows outside the scrolling viewer on public and admin sites", () => {
+    const second = {
+        ...painting,
+        id: "second",
+        details: { ...painting.details, title: "A longer title that wraps across several lines" },
+    }
+    for (const host of ["dev.imbleau.art", "admin-dev.imbleau.art"]) {
+        const page = renderToStaticMarkup(
+            <Portfolio site={gallery(host)} works={[painting, second]} initial={painting.id} />
+        )
+        const dialog = page.slice(page.indexOf("<dialog"))
+        const actions = dialog.slice(0, dialog.indexOf('class="viewer"'))
+        expect(actions).toContain('aria-label="Previous painting"')
+        expect(actions).toContain('aria-label="Next painting"')
+        expect(dialog).toContain('class="viewer"')
+    }
+})
