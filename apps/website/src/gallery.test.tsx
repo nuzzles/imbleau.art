@@ -212,3 +212,55 @@ test("links to the matching admin site without sharing a key", () => {
         expect(html).not.toMatch(/MCP setup|Edit profile/)
     }
 })
+
+test("makes public paintings shareable and keeps admin work private", () => {
+    const site = gallery("imbleau.art")
+    const page = renderToStaticMarkup(<Portfolio site={site} works={[painting]} initial={painting.id} />)
+    expect(page).toContain(">Share<")
+    expect(page).toContain('href="/today"')
+    expect(renderToStaticMarkup(<Portfolio site={site} works={[]} initial="removed" />)).toContain(
+        "Painting unavailable"
+    )
+    const privatePage = renderToStaticMarkup(
+        <Portfolio site={gallery("admin.imbleau.art")} works={[draft]} initial={draft.id} />
+    )
+    expect(privatePage).not.toContain(">Share<")
+})
+
+test("keeps the permalink and image pinned to the returned date across midnight", async () => {
+    const site = gallery("dev.imbleau.art")
+    const query = "?year=2026&month=11&day=20"
+    const art = {
+        ...painting.details,
+        id: painting.id,
+        artist: "RoseLynn Imbleau",
+        date: "2026-11-20",
+        permalink: "https://dev.imbleau.art/today" + query,
+        painting: "https://dev.imbleau.art/painting/oil",
+        image: "https://api-dev.imbleau.art/today.jpg" + query,
+        json: "https://api-dev.imbleau.art/today.json" + query,
+    }
+    const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(art))
+        .mockResolvedValueOnce(Response.json(art))
+        .mockResolvedValueOnce(Response.json({}, { status: 404 }))
+        .mockResolvedValueOnce(Response.json({}, { status: 400 }))
+    vi.stubGlobal("fetch", fetch)
+    expect(await site.today(new URLSearchParams())).toEqual(art)
+    expect(fetch.mock.calls[0][0].url).toBe("https://api-dev.imbleau.art/today.json")
+    expect(await site.today(new URLSearchParams(query))).toEqual(art)
+    expect(fetch.mock.calls[1][0].url).toBe(art.json)
+    expect(fetch.mock.calls[1][0].credentials).toBe("omit")
+    expect(await site.today(new URLSearchParams("year=2026"))).toBe("invalid")
+    expect(await site.today(new URLSearchParams(query + "&day=12"))).toBe("invalid")
+    expect(await site.today(new URLSearchParams())).toBe("missing")
+    expect(await site.today(new URLSearchParams("year=2026&month=2&day=31"))).toBe("invalid")
+    const page = renderToStaticMarkup(<Portfolio site={site} works={[]} daily={art} />)
+    expect(page).toContain("November 20, 2026")
+    expect(page).toContain(art.permalink.replaceAll("&", "&amp;"))
+    expect(page).toContain(art.image.replaceAll("&", "&amp;"))
+    expect(page).toContain('href="https://api-dev.imbleau.art/today.jpg"')
+    expect(page).toContain('href="https://api-dev.imbleau.art/today.json"')
+    expect(page).toContain('href="https://dev.imbleau.art/painting/oil"')
+})

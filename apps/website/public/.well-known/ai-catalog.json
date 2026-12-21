@@ -3,6 +3,14 @@
     "host": { "displayName": "RoseLynn Imbleau" },
     "entries": [
         {
+            "identifier": "urn:air:imbleau.art:today",
+            "type": "application/json",
+            "displayName": "Painting of the day",
+            "url": "https://api.imbleau.art/today.json",
+            "description": "Daily public painting with title, description, artist, dated links and JPEG. Changes at midnight UTC.",
+            "representativeQueries": ["What is today’s painting?", "Where can I find the daily image?"]
+        },
+        {
             "identifier": "urn:air:imbleau.art:paintings",
             "type": "application/json",
             "displayName": "Published paintings",

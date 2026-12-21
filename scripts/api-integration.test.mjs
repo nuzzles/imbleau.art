@@ -93,6 +93,8 @@ try {
                     "/draft/sign-in",
                     "/health",
                     "/forgot",
+                    "/today.jpg",
+                    "/today.json",
                     "/gallery",
                     "/gallery/profile",
                     "/gallery/profile/portrait",
@@ -108,7 +110,7 @@ try {
     assert.ok(spec.paths["/mcp"].post)
     const uploads = spec.paths["/paintings/{id}/photo/{revision}"].put.requestBody.content
     for (const mime of ["image/jpeg", "image/png", "image/webp"]) assert.equal(uploads[mime].schema.format, "binary")
-    for (const path of ["/gallery/{id}/preview", "/draft/{id}/preview", "/paintings/{id}/photo"])
+    for (const path of ["/today.jpg", "/gallery/{id}/preview", "/draft/{id}/preview", "/paintings/{id}/photo"])
         assert.equal(spec.paths[path].get.responses[200].content["image/jpeg"].schema.format, "binary")
     assert.equal((await http("GET", "/health", undefined, 200, false)).status, "ok")
     await http("POST", "/forgot", { email: "ignored@example.org" }, 202, false)
@@ -254,6 +256,10 @@ try {
     await http("GET", publicWork, undefined, 404, false)
     await http("GET", publicPhoto, undefined, 404, false)
     await http("POST", "/gallery/inquiries", inquiry, 404, false)
+    const daily = (path, expected = 200) => http("GET", path, undefined, expected, false)
+    for (const bad of ["year=2025", "year=2025&month=2&day=29", "year=9999&month=1&day=1"])
+        await daily("/today.json?" + bad, 400)
+    await daily("/today.json", 404)
     const preview = await http("GET", "/paintings/" + id + "/photo")
     assert.equal(preview.readUInt16BE(), 0xffd8)
     assert.equal((await call("view_photo", { id })).data, preview.toString("base64"))
@@ -271,6 +277,36 @@ try {
         visibility: "published",
     })
     assert.deepEqual(await http("GET", publicPhoto, undefined, 200, false), preview)
+    // Repeated local runs may already have reserved earlier days for archived fixtures.
+    let chosen
+    for (let n = 0; n < 365 && !chosen; n++) {
+        const day = new Date(Date.UTC(2024, 0, 1 + n))
+        const query = "?year=2024&month=" + (day.getUTCMonth() + 1) + "&day=" + day.getUTCDate()
+        const responses = await Promise.all(Array.from({ length: 3 }, () => fetch(origin + "/today.json" + query)))
+        if (responses.every((r) => r.status === 404)) continue
+        for (const response of responses) {
+            assert.equal(response.status, 200)
+            assert.equal(response.headers.get("cache-control"), "no-store")
+            assert.equal(response.headers.get("access-control-allow-origin"), "*")
+            const art = await response.json()
+            assert.equal(art.id, id)
+            assert.equal(art.date, day.toISOString().slice(0, 10))
+            assert.equal(art.title, "Test")
+            assert.equal(art.price_usd_cents, 40000)
+            assert.equal(new URL(art.painting).pathname, "/painting/" + id)
+            assert.equal(new URL(art.permalink).search, query)
+            assert.equal(art.image, origin + "/today.jpg" + query)
+            assert.equal(art.json, origin + "/today.json" + query)
+            assert.ok(!("revision" in art || "photo_id" in art))
+            chosen = query
+        }
+    }
+    assert.ok(chosen)
+    assert.deepEqual(await daily("/today.jpg" + chosen), preview)
+    const later = await http("POST", "/paintings", { title: "Later", availability: "on_request" })
+    await http("PUT", "/paintings/" + later.id + "/photo/1", png)
+    await http("PATCH", "/paintings", { id: later.id, revision: 2, visibility: "published" })
+    assert.equal((await daily("/today.json" + chosen)).id, id)
     await http("POST", "/gallery/inquiries", inquiry, 202, false)
     await http("POST", "/gallery/inquiries", { ...inquiry, recipient: "other@example.org" }, 422, false)
     await http("POST", "/gallery/inquiries", { ...inquiry, email: "invalid" }, 400, false)
@@ -289,6 +325,9 @@ try {
     await http("GET", publicPhoto, undefined, 404, false)
     await http("POST", "/gallery/inquiries", inquiry, 404, false)
     assert.equal((await view(image)).status, 200)
+    await daily("/today.json" + chosen, 404)
+    await daily("/today.jpg" + chosen, 404)
+    await http("PATCH", "/paintings", { id: later.id, revision: 3, visibility: "archived" })
     const deleted = (await (await view("/draft")).json()).find((p) => p.id === id)
     assert.equal(deleted.visibility, "archived")
     const status = (revision, action, expected) => update("/draft/status", { revision, id, action }, expected)

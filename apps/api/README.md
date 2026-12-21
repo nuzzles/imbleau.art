@@ -26,6 +26,28 @@ CloudWatch receives structured JSON with the invocation ID, method, matched rout
 status and response time. Local logs use a process-local request counter. Keep
 headers, query strings, path values, request bodies and credentials out of logs.
 
+## Daily painting and sharing
+
+Open a public painting at `/painting/{id}` on the gallery site. The Share button
+opens the system share sheet where supported and otherwise copies the link.
+
+Visit `/today` for the daily painting. The public API serves `GET /today.jpg` as
+a JPEG and `GET /today.json` as metadata. The same paths on the website redirect
+to the matching API. Both allow cross-origin reads without cookies or an API key.
+Use the direct API URLs in embeds to avoid a redirect.
+
+Append `?year=2026&month=11&day=20` to any of the three routes for a fixed
+date. Without a date, the day changes at midnight UTC. The first request for
+each date picks a random public painting and stores its ID. This includes
+previously unvisited dates back to 1970. Partial, invalid and future dates
+return HTTP 400 from the API. Each environment keeps its own selections.
+
+The JSON includes the date, artist, title, description, dimensions, medium,
+availability, price in US cents if supplied, painting URL, dated page permalink
+and dated image and JSON URLs. These links follow edits to the selected work.
+If the artist withdraws it, both API routes return 404 for that date. An empty
+gallery also returns 404 and leaves the date unassigned.
+
 ## Connect a client
 
 | Environment | MCP server                      |

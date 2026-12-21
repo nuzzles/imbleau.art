@@ -6,8 +6,11 @@
 
 - [Gallery](https://imbleau.art/): Browse paintings by collection and open a work for details.
 - [About the artist](https://imbleau.art/about): Read RoseLynn’s biography.
+- [Painting of the day](https://imbleau.art/today): Changes at midnight UTC. Use /painting/{id} to share an individual published work.
 
 ## Public data
+
+- [Daily JSON](https://api.imbleau.art/today.json): The painting, artist, current details and dated links. Use [daily JPEG](https://api.imbleau.art/today.jpg) for a rotating image. Append ?year=2026&month=11&day=20 to either endpoint or /today to revisit a date. A withdrawn painting returns 404.
 
 - [Published paintings](https://api.imbleau.art/gallery): JSON, up to 50 works per page. Send the last id as the after query parameter for the next page. Prices are in whole US cents. A missing price does not mean a work is free.
 - [Published biography](https://api.imbleau.art/gallery/profile): Current headline and artist summary.

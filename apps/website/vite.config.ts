@@ -12,12 +12,20 @@ const api =
         ? "https://api-" + environment + ".imbleau.art"
         : "https://api.imbleau.art")
 
-function metadata(about: boolean) {
-    const title = about ? "About the artist - " + artist : artist + " - Fine art"
-    const description = about
-        ? "Meet RoseLynn Imbleau and discover the artist behind the landscapes and abstract paintings."
-        : "Explore original paintings by RoseLynn Imbleau, from coastal landscapes to abstract works. Browse prices, availability and contact the artist."
-    const url = origin + (about ? "/about" : "")
+function metadata(page: "gallery" | "about" | "today") {
+    const about = page === "about"
+    const today = page === "today"
+    const title = today
+        ? "Painting of the day - " + artist
+        : about
+          ? "About the artist - " + artist
+          : artist + " - Fine art"
+    const description = today
+        ? "Discover a painting by RoseLynn Imbleau each day. Share a favorite or revisit a past selection by date."
+        : about
+          ? "Meet RoseLynn Imbleau and discover the artist behind the landscapes and abstract paintings."
+          : "Explore original paintings by RoseLynn Imbleau, from coastal landscapes to abstract works. Browse prices, availability and contact the artist."
+    const url = origin + (today ? "/today" : about ? "/about" : "")
     const person = {
         "@type": "Person",
         "@id": origin + "/about#artist",
@@ -32,7 +40,7 @@ function metadata(about: boolean) {
     }
     const schema = {
         "@context": "https://schema.org",
-        "@type": about ? "ProfilePage" : "CollectionPage",
+        "@type": today ? "WebPage" : about ? "ProfilePage" : "CollectionPage",
         name: title,
         url,
         description,
@@ -63,6 +71,14 @@ function metadata(about: boolean) {
 }
 
 export default defineConfig({
+    server: {
+        proxy: {
+            "^/today\\.(jpg|json)(\\?|$)": {
+                target: process.env.VITE_LOCAL_API || "http://localhost:9000",
+                changeOrigin: true,
+            },
+        },
+    },
     plugins: [
         react(),
         {
@@ -87,8 +103,17 @@ export default defineConfig({
                     const shell = admin ? template.replace(/<header>[\s\S]*?<\/header>/, "") : template
                     return shell.replace("<!-- page metadata -->", ui + fonts + head)
                 }
-                writeFileSync(file, render(metadata(false)))
-                writeFileSync(join(dist, "about.html"), render(metadata(true) + portraitHint))
+                writeFileSync(file, render(metadata("gallery")))
+                writeFileSync(join(dist, "about.html"), render(metadata("about") + portraitHint))
+                writeFileSync(
+                    join(dist, "today.html"),
+                    render(
+                        metadata("today") +
+                            '<link rel="alternate" type="application/json" href="' +
+                            api +
+                            '/today.json"/>'
+                    )
+                )
                 writeFileSync(
                     join(dist, "admin.html"),
                     render(

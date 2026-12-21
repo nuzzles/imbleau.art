@@ -16,6 +16,8 @@ import { failure, heroSources, highlights, label, status, type Gallery, type Wor
 import { observeThumbnail } from "../thumbnails"
 import { Inquiry } from "./Inquiry"
 import { About } from "./About"
+import { Today, type Selection } from "./Today"
+import { Share } from "./Share"
 import { Setup } from "./Setup"
 import type { Action, ProfilePreview, SetupGuide } from "../generated/api"
 import { Footer, Signature } from "./Artist"
@@ -228,7 +230,16 @@ function Modal({
                         <Painting key={overlay.work.id} work={overlay.work} site={site} />
                     </div>
                     <div className="details">
-                        <Arrows index={index} count={works.length} move={move} />
+                        <div className="view-actions">
+                            <Arrows index={index} count={works.length} move={move} />
+                            {!site.draft && (
+                                <Share
+                                    key={overlay.work.id}
+                                    url={"/painting/" + overlay.work.id}
+                                    title={overlay.work.details.title}
+                                />
+                            )}
+                        </div>
                         <div aria-live="polite">
                             <h2 id="dialog-title">{overlay.work.details.title}</h2>
                             <p>{label(overlay.work)}</p>
@@ -270,6 +281,7 @@ export function Portfolio({
     works: original,
     profile,
     guide,
+    daily,
     initial,
     about = false,
 }: {
@@ -277,6 +289,7 @@ export function Portfolio({
     works: Work[]
     profile?: ProfilePreview
     guide?: SetupGuide
+    daily?: Selection
     initial?: string | null
     about?: boolean
 }) {
@@ -294,6 +307,17 @@ export function Portfolio({
     )
     const visible = works.filter((w) => matches(w, visibility))
     const [overlay, setOverlay] = useState<Overlay | null>(first ? { kind: "view", work: first } : null)
+    const active = overlay?.work
+    useLayoutEffect(() => {
+        if (site.draft || about || daily) return
+        if (active) {
+            document.title = active.details.title + " · RoseLynn Imbleau"
+            history.replaceState(null, "", "/painting/" + active.id)
+        } else if (location.pathname.startsWith("/painting/") && (!initial || first)) {
+            history.replaceState(null, "", "/")
+            document.title = "RoseLynn Imbleau - Fine art"
+        }
+    }, [active, first, initial, site.draft, about, daily])
     const [slide, setSlide] = useState(0)
     const [filter, setFilter] = useState<string | null>(null)
     const [logoutFailed, setLogoutFailed] = useState(false)
@@ -359,9 +383,14 @@ export function Portfolio({
                     <span className="fine">Fine art</span>
                 </a>
                 <nav aria-label="Main">
-                    <a href={home} aria-current={!about && !guide ? "page" : undefined}>
+                    <a href={home} aria-current={!about && !guide && !daily ? "page" : undefined}>
                         Gallery
                     </a>
+                    {!site.draft && (
+                        <a href="/today" aria-current={daily ? "page" : undefined}>
+                            Today
+                        </a>
+                    )}
                     <a href={bio} aria-current={about ? "page" : undefined}>
                         About
                     </a>
@@ -377,7 +406,17 @@ export function Portfolio({
                     )}
                 </nav>
             </header>
-            {guide ? (
+            {daily ? (
+                <Today site={site} art={daily} />
+            ) : !site.draft && initial && !first ? (
+                <main className="empty" id="content">
+                    <h1>Painting unavailable</h1>
+                    <a href="/" className="solid">
+                        <ArrowLeft />
+                        Back to the gallery
+                    </a>
+                </main>
+            ) : guide ? (
                 <Setup site={site} guide={guide} />
             ) : about && profile ? (
                 <About home={home} site={site} initial={profile} />

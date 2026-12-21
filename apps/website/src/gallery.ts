@@ -16,11 +16,13 @@ import {
     draftCatalog,
     exchange,
     galleryCatalog,
+    dailyArt,
     inquire,
     logout,
     requestDraftLink,
     type DraftImageData,
     type GalleryImageData,
+    type DailyArt,
     type Work,
 } from "./generated/api"
 import { createClient } from "./generated/api/client"
@@ -49,6 +51,24 @@ export function gallery(host: string, preview = false) {
 
     return {
         adminUrl: local ? "/?draft" : api.replace("https://api", "https://admin") + "/",
+        async today(params: URLSearchParams) {
+            const fields = ["year", "month", "day"]
+            const dated = fields.some((key) => params.has(key))
+            if (dated && fields.some((key) => params.getAll(key).length !== 1 || !/^\d+$/.test(params.get(key) ?? "")))
+                return "invalid" as const
+            const query = dated
+                ? {
+                      year: Number(params.get("year")),
+                      month: Number(params.get("month")),
+                      day: Number(params.get("day")),
+                  }
+                : undefined
+            const { data, response } = await dailyArt({ client, query })
+            if (response?.status === 400) return "invalid" as const
+            if (response?.status === 404) return "missing" as const
+            if (!data) throw new Error("unavailable")
+            return data
+        },
         async authorize(token: string | null) {
             if (!draft) return
             if (token) await exchange({ ...options, body: { token } })
@@ -69,7 +89,7 @@ export function gallery(host: string, preview = false) {
         requestKey: async (email: string) => (await emailSetup({ client, body: { email } })).response?.status,
         draft,
         localPreview: draft && host === "localhost",
-        image: ({ id }: Work, thumbnail?: boolean) =>
+        image: ({ id }: Pick<Work, "id">, thumbnail?: boolean) =>
             draft
                 ? client.buildUrl<DraftImageData>({ url: "/draft/{id}/preview", path: { id }, query: { thumbnail } })
                 : client.buildUrl<GalleryImageData>({
@@ -118,6 +138,13 @@ export function gallery(host: string, preview = false) {
 
 export type Gallery = ReturnType<typeof gallery>
 
+export function dailySources(site: Gallery, art: DailyArt) {
+    return {
+        srcSet: site.image(art, true) + " 720w, " + art.image + " 1920w",
+        sizes: "min(80vw, 980px)",
+    }
+}
+
 export function heroSources(site: Gallery, work: Work) {
     return {
         srcSet: site.image(work, true) + " 720w, " + site.image(work) + " 1920w",
@@ -134,7 +161,7 @@ export function highlights(works: Work[]) {
     return [...works].sort((a, b) => ratio(b) - ratio(a) || b.details.title.localeCompare(a.details.title)).slice(0, 5)
 }
 
-export function label({ details }: Work) {
+export function label({ details }: Pick<Work, "details">) {
     const size = details.dimensions?.replace(/(\d["']?)\s*x\s*(?=\d)/gi, "$1 × ")
     return [details.medium, size].filter(Boolean).join("  ·  ")
 }

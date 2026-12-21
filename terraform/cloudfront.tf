@@ -105,6 +105,28 @@ resource "aws_cloudfront_function" "mirror_request" {
         if (["/", "/index.html", "/about", "/about/", "/mcp", "/mcp/"].indexOf(request.uri) >= 0) request.uri = "/admin.html";
       } else if (request.uri === "/about" || request.uri === "/about/") {
         request.uri = "/about.html";
+      } else if (request.uri === "/today" || request.uri === "/today/") {
+        request.uri = "/today.html";
+      } else if (request.uri.indexOf("/painting/") === 0) {
+        request.uri = "/index.html";
+      } else if (request.uri === "/today.jpg" || request.uri === "/today.json") {
+        var parts = [];
+        var fields = ["year", "month", "day"];
+        for (var i = 0; i < fields.length; i++) {
+          var key = fields[i];
+          var param = request.querystring[key];
+          if (!param) continue;
+          if (param.multiValue || !/^[0-9]{1,4}$/.test(param.value)) return {statusCode: 400};
+          parts.push(key + "=" + param.value);
+        }
+        return {
+          statusCode: 302,
+          headers: {
+            "location": {value: "${local.api_origin}" + request.uri + (parts.length ? "?" + parts.join("&") : "")},
+            "cache-control": {value: "no-store"},
+            "access-control-allow-origin": {value: "*"}
+          }
+        };
       }
       return request;
     }
