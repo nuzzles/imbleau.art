@@ -81,7 +81,6 @@ struct Cloud {
     s3: aws_sdk_s3::Client,
     bucket: String,
     sender: String,
-    inquiry_to: String,
 }
 
 pub enum Error {

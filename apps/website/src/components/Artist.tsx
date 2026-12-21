@@ -1,4 +1,5 @@
-import { ArrowUp, ExternalLink } from "lucide-react"
+import { useRef, useState } from "react"
+import { ArrowUp, Check, Copy, ExternalLink, Mail, X } from "lucide-react"
 import type { Gallery } from "../gallery"
 
 const socials = [
@@ -9,6 +10,68 @@ const socials = [
 
 export function Signature() {
     return <span className="signature">RoseLynn Imbleau</span>
+}
+
+function RevealEmail() {
+    const dialog = useRef<HTMLDialogElement>(null)
+    const [email, setEmail] = useState("")
+    const [copy, setCopy] = useState<"ready" | "copied" | "manual">("ready")
+
+    return (
+        <>
+            <button
+                aria-haspopup="dialog"
+                onClick={() => {
+                    // Keep the public alias out of static markup and plain-text bundle scans.
+                    setEmail(atob("Y29udGFjdEBpbWJsZWF1LmFydA=="))
+                    setCopy("ready")
+                    dialog.current?.showModal()
+                }}
+            >
+                Reveal email <Mail size={16} />
+            </button>
+            <dialog
+                className="email-dialog"
+                ref={dialog}
+                aria-labelledby="email-title"
+                onClose={() => setEmail("")}
+                onClick={(event) => {
+                    if (event.target === event.currentTarget) dialog.current?.close()
+                }}
+            >
+                <button className="close" aria-label="Close" onClick={() => dialog.current?.close()}>
+                    <X />
+                </button>
+                <div>
+                    <h2 id="email-title">Email RoseLynn</h2>
+                    {email && (
+                        <>
+                            <p>{email}</p>
+                            <div className="email-actions">
+                                <a className="solid" href={"mailto:" + email}>
+                                    <Mail size={18} /> Compose email
+                                </a>
+                                <button
+                                    onClick={async () => {
+                                        try {
+                                            await navigator.clipboard.writeText(email)
+                                            setCopy("copied")
+                                        } catch {
+                                            setCopy("manual")
+                                        }
+                                    }}
+                                >
+                                    {copy === "copied" ? <Check size={18} /> : <Copy size={18} />}
+                                    <span role="status">{copy === "copied" ? "Copied" : "Copy email"}</span>
+                                </button>
+                            </div>
+                            {copy === "manual" && <span role="alert">Select the email address above to copy it.</span>}
+                        </>
+                    )}
+                </div>
+            </dialog>
+        </>
+    )
 }
 
 export function Footer({
@@ -56,7 +119,8 @@ export function Footer({
                     </>
                 )}
             </nav>
-            <nav aria-label="Social media">
+            <nav aria-label="Social media and email">
+                {!site.draft && <RevealEmail />}
                 {socials.map(([name, url]) => (
                     <a key={url} href={url} target="_blank" rel="noopener noreferrer">
                         {name} <ExternalLink size={16} />

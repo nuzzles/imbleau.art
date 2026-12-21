@@ -96,7 +96,7 @@ photo locally. Direct HTTP MCP clients must supply the file as base64 themselves
 | Staging     | https://admin-stg.imbleau.art |
 | Production  | https://admin.imbleau.art     |
 
-Open the gallery, enter an address on exactly `imbleau.com` or `imbleau.art`
+Open the gallery, enter your `imbleau.art` address
 and choose **Email me a sign-in link**. Open the email on the device you want
 to use. The link works once and expires in 15 minutes. Keep it private. Anyone
 with the unused link can edit paintings and the About page. The sign-in email contains
@@ -171,8 +171,9 @@ website displays the default portrait. The admin preview uses `GET /draft/profil
 Public visitors can page through `GET /gallery`, read one published work at
 `GET /gallery/{id}`, load a JPEG from
 `GET /gallery/{id}/preview` and send `name`, `email`, `message` and an optional
-published `painting_id` to `POST /gallery/inquiries`. SES uses a fixed destination
-and the visitor’s validated address as Reply-To. Local mode sends nothing.
+published `painting_id` to `POST /gallery/inquiries`. SES uses the visitor’s
+validated address as Reply-To. General and painting inquiries go only to the
+[contact alias](../../terraform/README.md#artist-mail). Local mode validates requests without sending mail.
 
 The public detail and image routes return 404 for missing, draft, private or
 archived works. Only authenticated clients see revisions and only artist key holders see photo IDs.

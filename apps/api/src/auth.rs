@@ -33,7 +33,7 @@ fn allowed(email: &str) -> bool {
     let Some((local, domain)) = email.split_once('@') else {
         return false;
     };
-    matches!(domain, "imbleau.art" | "imbleau.com")
+    domain == "imbleau.art"
         && !local.is_empty()
         && local.len() <= 64
         && !local.starts_with('.')
@@ -46,7 +46,7 @@ fn allowed(email: &str) -> bool {
 
 /// Request the gallery key and a link to the private setup guide by email.
 ///
-/// Only addresses on imbleau.art or imbleau.com qualify. A successful response does not confirm delivery.
+/// Only addresses on imbleau.art qualify. A successful response does not confirm delivery.
 #[utoipa::path(post, path = "/forgot", tag = "Service",
     request_body = Recovery,
     responses((status = 202, description = "Request accepted"),
@@ -156,20 +156,20 @@ mod tests {
     }
 
     #[test]
-    fn only_exact_family_domains() {
-        for domain in ["imbleau.art", "imbleau.com"] {
-            assert!(allowed(&format!("{}+test@{domain}", uuid::Uuid::new_v4())));
-            for bad in [
-                format!("x@{domain}.example.org"),
-                format!("x@other.{domain}"),
-                format!("x@example.org@{domain}"),
-                format!("x\r\nbcc:y@{domain}"),
-                format!("@{domain}"),
-                format!("x..y@{domain}"),
-                format!("x,y@{domain}"),
-            ] {
-                assert!(!allowed(&bad));
-            }
+    fn only_the_exact_gallery_domain_is_allowed() {
+        let domain = "imbleau.art";
+        assert!(allowed(&format!("{}+test@{domain}", uuid::Uuid::new_v4())));
+        for bad in [
+            "artist@example.org".to_owned(),
+            format!("x@{domain}.example.org"),
+            format!("x@other.{domain}"),
+            format!("x@example.org@{domain}"),
+            format!("x\r\nbcc:y@{domain}"),
+            format!("@{domain}"),
+            format!("x..y@{domain}"),
+            format!("x,y@{domain}"),
+        ] {
+            assert!(!allowed(&bad));
         }
     }
 

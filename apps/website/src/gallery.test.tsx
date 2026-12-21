@@ -252,13 +252,21 @@ test("links to the matching admin site without sharing a key", () => {
     }
 })
 
+test("offers email on the public footer only", () => {
+    const render = (host: string) => renderToStaticMarkup(<Portfolio site={gallery(host)} works={[]} />)
+    const page = render("imbleau.art")
+    expect(page).toMatch(/<footer>.*aria-haspopup="dialog">Reveal email/)
+    expect(page).not.toMatch(/mailto:|@imbleau/)
+    expect(render("admin.imbleau.art")).not.toContain("Reveal email")
+})
+
 test("opens a standalone Contact page with the general inquiry form and plain internal links", () => {
     const page = renderToStaticMarkup(<Portfolio site={gallery("imbleau.art")} works={[]} contact />)
     expect(page).toContain("<h1>Contact RoseLynn</h1>")
     expect(page).toContain('href="/contact" aria-current="page">Contact</a>')
     expect(page).toContain('href="https://admin.imbleau.art/">Admin</a>')
     expect(page).toContain('name="message"')
-    expect(page).not.toMatch(/painting_id|<dialog|lucide-arrow-up-right/)
+    expect(page).not.toMatch(/painting_id|<dialog[^>]*class="contact"|lucide-arrow-up-right/)
 })
 test("makes public paintings shareable and keeps admin work private", () => {
     const site = gallery("imbleau.art")

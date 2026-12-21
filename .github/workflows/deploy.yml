@@ -146,7 +146,6 @@ jobs:
       - name: Plan infrastructure
         working-directory: terraform
         env:
-          TF_VAR_gallery_inquiry_to: ${{ secrets.GALLERY_INQUIRY_TO }}
           TF_VAR_lambda_zip_path: ../artifacts/api/bootstrap.zip
           TF_VAR_migration_principal_arn: ${{ vars.MIGRATION_PRINCIPAL_ARN || steps.initial.outputs.principal }}
           TF_VAR_live_initial_version: ${{ steps.initial.outputs.api_version }}

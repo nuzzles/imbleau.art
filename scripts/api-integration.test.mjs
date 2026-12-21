@@ -11,6 +11,7 @@ const folder = await mkdtemp(join(tmpdir(), "art-test-"))
 const key = randomBytes(32).toString("hex")
 const origin = "http://127.0.0.1:19072"
 const binary = resolve(process.env.CARGO_TARGET_DIR ?? "target", "debug/art_api")
+const testEmail = randomBytes(8).toString("hex") + "@imbleau.art"
 const api = spawn(binary, [], {
     cwd: folder,
     env: { ...process.env, HOST: "127.0.0.1", PORT: "19072", HTTPS: "false", SERVICE_API_KEY: key },
@@ -159,15 +160,14 @@ try {
             headers: { Origin: site, "Content-Type": "application/json" },
             body: JSON.stringify({ email }),
         })
-    for (const domain of ["imbleau.com", "imbleau.art"]) {
-        const email = randomBytes(8).toString("hex") + "@" + domain
-        const accepted = await requestSignIn(email.toUpperCase())
-        assert.equal(accepted.status, 202)
-        assert.equal(await accepted.text(), "")
-        assert.equal(accepted.headers.get("set-cookie"), null)
-        assert.equal((await requestSignIn(email + ".example.org")).status, 400)
-        assert.equal((await requestSignIn(email, "https://example.org")).status, 403)
-    }
+    const accepted = await requestSignIn(testEmail.toUpperCase())
+    assert.equal(accepted.status, 202)
+    assert.equal(await accepted.text(), "")
+    assert.equal(accepted.headers.get("set-cookie"), null)
+    assert.equal((await requestSignIn(testEmail + ".example.org")).status, 400)
+    assert.equal((await requestSignIn(testEmail, "https://example.org")).status, 403)
+    assert.equal((await requestSignIn("outside@example.org")).status, 400)
+    await http("POST", "/forgot", { email: testEmail }, 202, false)
     const link = new URL(await call("open_draft_gallery", { id }))
     assert.equal(link.origin, browser)
     const params = new URLSearchParams(link.hash.slice(1))
@@ -209,7 +209,7 @@ try {
             body: JSON.stringify(body),
         })
         assert.equal(res.status, expected, path)
-        if (res.ok) return res.json()
+        if (res.ok && expected !== 202) return res.json()
     }
     assert.equal(await (await view("/draft/session")).json(), true)
     const guide = await (await view("/draft/setup")).json()
@@ -220,6 +220,7 @@ try {
     assert.match(guide.instructions[3], /add X-API-Key as the name.*choose Restart\.$/)
     assert.ok(!JSON.stringify(guide).includes(key))
     await update("/draft/setup", { email: "visitor@example.org" }, 400)
+    await update("/draft/setup", { email: testEmail }, 202)
     const readBio = () => http("GET", "/gallery/profile", undefined, 200, false)
     const before = await readBio()
     const profile = await call("get_profile", {})
@@ -437,6 +438,7 @@ try {
         "private-path-marker",
         "query-marker",
         "ignored@example.org",
+        testEmail,
         inquiry.email,
         inquiry.message,
         id,
