@@ -4,6 +4,8 @@ import {
     saveProfile,
     decideProfile,
     changeStatus,
+    addPainting,
+    type NewDraft,
     savePainting,
     type PaintingEdit,
     signedIn,
@@ -85,6 +87,7 @@ export function gallery(host: string, preview = false) {
                 : client.buildUrl<PublicPortraitData>({ url: "/gallery/profile/portrait" }),
         saveProfile: async (body: ProfileEdit) => (await saveProfile({ ...options, body })).data,
         decideProfile: async (body: ProfileDecision) => (await decideProfile({ ...options, body })).data,
+        addPainting: async (body: NewDraft) => (await addPainting({ ...options, body })).data,
         savePainting: async (body: PaintingEdit) => (await savePainting({ ...options, body })).data,
         changeStatus: async (body: StatusChange) => (await changeStatus({ ...options, body })).data,
         guide: async () => (await setupGuide(options)).data,
@@ -147,13 +150,34 @@ export function paintingSources(site: Gallery, work: Pick<Work, "id">, hero = fa
     }
 }
 
+function byDate(a: Work, b: Work) {
+    // ISO calendar dates sort without converting through a local time zone.
+    return (b.details.painted_on ?? "").localeCompare(a.details.painted_on ?? "")
+}
+
+export function archive(works: Work[]) {
+    const ordered = [...works].sort(
+        (a, b) => byDate(a, b) || a.details.title.localeCompare(b.details.title, "en") || a.id.localeCompare(b.id)
+    )
+    const years = new Map<string, Work[]>()
+    for (const work of ordered) {
+        const year = work.details.painted_on?.slice(0, 4) ?? "Undated"
+        const group = years.get(year)
+        if (group) group.push(work)
+        else years.set(year, [work])
+    }
+    return { ordered, years }
+}
+
 // Use the artist's height × width to favor wide paintings in the panorama.
 function ratio({ details }: Work) {
     const values = details.dimensions?.match(/\d+(?:\.\d+)?/g)
     return values && values.length >= 2 && Number(values[0]) > 0 ? Number(values[1]) / Number(values[0]) : 0
 }
 export function highlights(works: Work[]) {
-    return [...works].sort((a, b) => ratio(b) - ratio(a) || b.details.title.localeCompare(a.details.title)).slice(0, 5)
+    return [...works]
+        .sort((a, b) => byDate(a, b) || ratio(b) - ratio(a) || b.details.title.localeCompare(a.details.title))
+        .slice(0, 5)
 }
 
 export function label({ details }: Pick<Work, "details">) {

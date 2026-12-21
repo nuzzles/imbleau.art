@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { Check } from "lucide-react"
 import { failure, priceInCents, type Gallery, type Work } from "../gallery"
-import type { Availability, Visibility } from "../generated/api"
+import type { Availability, Details, Visibility } from "../generated/api"
 import { PhotoEditor, type PhotoChange } from "./PhotoEditor"
 
 export function PaintingEditor({
@@ -12,17 +12,17 @@ export function PaintingEditor({
     updated,
     cancel,
 }: {
-    work: Work
+    work?: Work
     site: Gallery
     busy: boolean
     setBusy: (value: boolean) => void
     updated: (work: Work) => void
     cancel: () => void
 }) {
-    const { details, id, revision } = work
-    const published = work.visibility === "published"
+    const details: Details = work?.details ?? { title: "", availability: "on_request" }
+    const published = work?.visibility === "published"
     const [photo, setPhoto] = useState<PhotoChange>()
-    const [visibility, setVisibility] = useState(work.visibility)
+    const [visibility, setVisibility] = useState(work?.visibility ?? "draft")
     const [availability, setAvailability] = useState(details.availability)
     const [error, setError] = useState("")
     const publishing = visibility === "published"
@@ -34,7 +34,7 @@ export function PaintingEditor({
           ? "Move to drafts"
           : "Save draft"
     async function save(form: FormData) {
-        if (busy || photo === "reading" || !revision) return
+        if (busy || photo === "reading" || (work && !work.revision)) return
         const text = (field: string) => String(form.get(field) ?? "").trim()
         const price = priceInCents(text("price"))
         if (!text("title") || new TextEncoder().encode(text("title")).length > 256)
@@ -44,20 +44,23 @@ export function PaintingEditor({
             return setError("Enter a price or choose Price on request.")
         if (publishing && availability === "private")
             return setError("Choose a public availability or save this painting as a draft.")
-        if (publishing && (photo || !work.has_photo))
+        if (publishing && (photo || !work?.has_photo))
             return setError("Save a draft with a photo and review it before publishing.")
+        const painted_on = text("painted_on")
+        if ((painted_on || !work || details.painted_on) && !/^\d{4}-\d{2}-\d{2}$/.test(painted_on))
+            return setError("Enter the date this painting was completed.")
         const changes = {
             title: text("title"),
             medium: text("medium") || null,
             dimensions: text("dimensions") || null,
             description: text("description") || null,
-            collection: text("collection") || null,
+            collection: details.collection,
             alt_text: text("alt_text") || null,
             gallery_name: text("gallery_name") || null,
             availability,
             price_usd_cents: price,
         }
-        if (new TextEncoder().encode(JSON.stringify(changes)).length > 8192)
+        if (new TextEncoder().encode(JSON.stringify({ ...changes, painted_on })).length > 8192)
             return setError("The painting details are too long. Shorten the text and try again.")
         if (
             (published || publishing) &&
@@ -71,15 +74,20 @@ export function PaintingEditor({
         setBusy(true)
         setError("")
         try {
-            updated(
-                await site.savePainting({
-                    id,
-                    revision,
-                    details: changes,
-                    visibility,
-                    image_base64: photo?.split(",")[1],
-                })
-            )
+            const image_base64 = photo?.split(",")[1]
+            if (work) {
+                updated(
+                    await site.savePainting({
+                        id: work.id,
+                        revision: work.revision!,
+                        details: { ...changes, painted_on: painted_on || undefined },
+                        visibility,
+                        image_base64,
+                    })
+                )
+            } else {
+                updated(await site.addPainting({ details: { ...changes, painted_on }, image_base64 }))
+            }
         } catch (e) {
             setError(failure(e))
         } finally {
@@ -94,12 +102,12 @@ export function PaintingEditor({
                 void save(new FormData(e.currentTarget))
             }}
         >
-            <h2 id="dialog-title">Edit painting</h2>
+            <h2 id="dialog-title">{work ? "Edit painting" : "Add painting"}</h2>
             {published ? (
                 <p>To replace the photo, move this painting to drafts first.</p>
             ) : (
                 <PhotoEditor
-                    current={work.has_photo ? site.image(work, true) : undefined}
+                    current={work?.has_photo ? site.image(work, true) : undefined}
                     photo={photo}
                     change={(next) => {
                         if (next) setVisibility("draft")
@@ -108,10 +116,23 @@ export function PaintingEditor({
                     disabled={busy}
                 />
             )}
-            <label>
-                Title
-                <input name="title" required maxLength={256} defaultValue={details.title} />
-            </label>
+            <div className="field-pair">
+                <label>
+                    Title
+                    <input name="title" required maxLength={256} defaultValue={details.title} />
+                </label>
+                <label>
+                    Date painted{work && !details.painted_on ? " (if known)" : ""}
+                    <input
+                        type="date"
+                        name="painted_on"
+                        min="0001-01-01"
+                        max="9999-12-31"
+                        required={!work || !!details.painted_on}
+                        defaultValue={details.painted_on ?? ""}
+                    />
+                </label>
+            </div>
             <div className="field-pair">
                 <label>
                     Medium
@@ -131,10 +152,6 @@ export function PaintingEditor({
                 <textarea rows={2} name="alt_text" defaultValue={details.alt_text ?? ""} />
             </label>
             <div className="field-pair">
-                <label>
-                    Collection
-                    <input name="collection" defaultValue={details.collection ?? ""} />
-                </label>
                 <label>
                     Gallery name
                     <input name="gallery_name" defaultValue={details.gallery_name ?? ""} />
@@ -160,16 +177,18 @@ export function PaintingEditor({
                     />
                 </label>
             </div>
-            <label>
-                Visibility
-                <select value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>
-                    <option value="draft">Draft · Only visible in admin</option>
-                    <option value="published" disabled={!!photo || !work.has_photo}>
-                        Published · Public gallery
-                    </option>
-                </select>
-            </label>
-            {!published && (photo || !work.has_photo) && (
+            {work && (
+                <label>
+                    Visibility
+                    <select value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>
+                        <option value="draft">Draft · Only visible in admin</option>
+                        <option value="published" disabled={!!photo || !work?.has_photo}>
+                            Published · Public gallery
+                        </option>
+                    </select>
+                </label>
+            )}
+            {!published && (photo || !work?.has_photo) && (
                 <p>Save a draft with a photo and review it before publishing.</p>
             )}
             {error && <p role="alert">{error}</p>}

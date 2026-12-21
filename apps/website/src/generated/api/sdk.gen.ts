@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AdminPortraitData, AdminPortraitErrors, AdminPortraitResponses, AdminProfileData, AdminProfileResponses, ChangeStatusData, ChangeStatusErrors, ChangeStatusResponses, CreateData, CreateErrors, CreateResponses, DailyArtData, DailyArtErrors, DailyArtResponses, DailyImageData, DailyImageErrors, DailyImageResponses, DecideProfileData, DecideProfileErrors, DecideProfileResponses, DraftCatalogData, DraftCatalogErrors, DraftCatalogResponses, DraftImageData, DraftImageErrors, DraftImageResponses, EditData, EditErrors, EditResponses, EmailSetupData, EmailSetupErrors, EmailSetupResponses, ExchangeData, ExchangeErrors, ExchangeResponses, ForgotData, ForgotErrors, ForgotResponses, GalleryCatalogData, GalleryCatalogResponses, GalleryImageData, GalleryImageErrors, GalleryImageResponses, GalleryWorkData, GalleryWorkErrors, GalleryWorkResponses, HealthData, HealthResponses, InquireData, InquireErrors, InquireResponses, ListData, ListErrors, ListResponses, LogoutData, LogoutResponses, McpData, McpErrors, McpResponses, PreviewData, PreviewErrors, PreviewResponses, PublicPortraitData, PublicPortraitErrors, PublicPortraitResponses, PublicProfileData, PublicProfileResponses, ReadData, ReadErrors, ReadResponses, RequestDraftLinkData, RequestDraftLinkErrors, RequestDraftLinkResponses, SavePaintingData, SavePaintingErrors, SavePaintingResponses, SaveProfileData, SaveProfileErrors, SaveProfileResponses, SetupGuideData, SetupGuideResponses, SignedInData, SignedInResponses, UploadData, UploadErrors, UploadResponses, WhoamiData, WhoamiErrors, WhoamiResponses } from './types.gen';
+import type { AddPaintingData, AddPaintingErrors, AddPaintingResponses, AdminPortraitData, AdminPortraitErrors, AdminPortraitResponses, AdminProfileData, AdminProfileResponses, ChangeStatusData, ChangeStatusErrors, ChangeStatusResponses, CreateData, CreateErrors, CreateResponses, DailyArtData, DailyArtErrors, DailyArtResponses, DailyImageData, DailyImageErrors, DailyImageResponses, DecideProfileData, DecideProfileErrors, DecideProfileResponses, DraftCatalogData, DraftCatalogErrors, DraftCatalogResponses, DraftImageData, DraftImageErrors, DraftImageResponses, EditData, EditErrors, EditResponses, EmailSetupData, EmailSetupErrors, EmailSetupResponses, ExchangeData, ExchangeErrors, ExchangeResponses, ForgotData, ForgotErrors, ForgotResponses, GalleryCatalogData, GalleryCatalogResponses, GalleryImageData, GalleryImageErrors, GalleryImageResponses, GalleryWorkData, GalleryWorkErrors, GalleryWorkResponses, HealthData, HealthResponses, InquireData, InquireErrors, InquireResponses, ListData, ListErrors, ListResponses, LogoutData, LogoutResponses, McpData, McpErrors, McpResponses, PreviewData, PreviewErrors, PreviewResponses, PublicPortraitData, PublicPortraitErrors, PublicPortraitResponses, PublicProfileData, PublicProfileResponses, ReadData, ReadErrors, ReadResponses, RequestDraftLinkData, RequestDraftLinkErrors, RequestDraftLinkResponses, SavePaintingData, SavePaintingErrors, SavePaintingResponses, SaveProfileData, SaveProfileErrors, SaveProfileResponses, SetupGuideData, SetupGuideResponses, SignedInData, SignedInResponses, UploadData, UploadErrors, UploadResponses, WhoamiData, WhoamiErrors, WhoamiResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -54,6 +54,23 @@ export const savePainting = <ThrowOnError extends boolean = false>(options: Opti
             type: 'apiKey'
         }],
     url: '/draft/painting',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Create a private draft with an optional photo.
+ */
+export const addPainting = <ThrowOnError extends boolean = false>(options: Options<AddPaintingData, ThrowOnError>) => (options.client ?? client).post<AddPaintingResponses, AddPaintingErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-gallery_admin',
+            type: 'apiKey'
+        }],
+    url: '/draft/paintings',
     ...options,
     headers: {
         'Content-Type': 'application/json',

@@ -25,6 +25,33 @@ pub enum Visibility {
 #[derive(utoipa::ToSchema, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Details {
+    /// Older imports may have no known creation date.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(format = Date)]
+    pub painted_on: Option<String>,
+    #[serde(flatten)]
+    pub info: PaintingInfo,
+}
+
+#[derive(utoipa::ToSchema, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NewPainting {
+    /// Date the artist painted the work, in YYYY-MM-DD format.
+    #[schema(format = Date)]
+    pub painted_on: String,
+    #[serde(flatten)]
+    pub info: PaintingInfo,
+}
+
+#[derive(utoipa::ToSchema, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewDraft {
+    pub details: NewPainting,
+    pub image_base64: Option<String>,
+}
+
+#[derive(utoipa::ToSchema, Serialize, Deserialize, JsonSchema)]
+pub struct PaintingInfo {
     pub title: String,
     pub medium: Option<String>,
     /// Include the units given by the artist.
@@ -106,9 +133,15 @@ pub struct PaintingEdit {
 
 impl Details {
     fn validate(&self) -> Result<()> {
-        if self.title.trim().is_empty()
-            || self.title.len() > 256
-            || self.price_usd_cents.is_some_and(|v| v <= 0)
+        if let Some(value) = &self.painted_on {
+            let format = time::macros::format_description!("[year]-[month]-[day]");
+            if value.len() != 10 || !time::Date::parse(value, format).is_ok_and(|d| d.year() > 0) {
+                return Err(Error::Bad("Enter the painting date as YYYY-MM-DD"));
+            }
+        }
+        if self.info.title.trim().is_empty()
+            || self.info.title.len() > 256
+            || self.info.price_usd_cents.is_some_and(|v| v <= 0)
             || serde_json::to_vec(self)?.len() > 8192
         {
             return Err(Error::Bad(
@@ -133,14 +166,21 @@ impl App {
         Ok(serde_json::from_str(&row.ok_or(Error::Missing)?)?)
     }
 
-    pub async fn create(&self, details: Details) -> Result<Painting> {
+    pub async fn create(&self, new: NewPainting, image_base64: Option<String>) -> Result<Painting> {
+        let details = Details {
+            painted_on: Some(new.painted_on),
+            info: new.info,
+        };
         details.validate()?;
         let p = Painting {
             id: Uuid::new_v4().to_string(),
             revision: 1,
             visibility: Visibility::Draft,
             details,
-            photo_id: None,
+            photo_id: match image_base64 {
+                Some(data) => Some(self.store_encoded_photo(data).await?),
+                None => None,
+            },
             previous_availability: None,
         };
         self.db
@@ -187,18 +227,18 @@ impl App {
         match change.action {
             Action::Delete if !deleted => p.visibility = Visibility::Archived,
             Action::Restore if deleted => p.visibility = Visibility::Draft,
-            Action::Sell if !deleted && p.details.availability != Availability::Sold => {
-                p.previous_availability = Some(p.details.availability);
-                p.details.availability = Availability::Sold;
+            Action::Sell if !deleted && p.details.info.availability != Availability::Sold => {
+                p.previous_availability = Some(p.details.info.availability);
+                p.details.info.availability = Availability::Sold;
             }
-            Action::UndoSale if !deleted && p.details.availability == Availability::Sold => {
+            Action::UndoSale if !deleted && p.details.info.availability == Availability::Sold => {
                 let prior = p
                     .previous_availability
                     .take()
                     .unwrap_or(Availability::OnRequest);
                 // Never republish a private work or invent an asking price on undo.
-                p.details.availability = match prior {
-                    Availability::Available if p.details.price_usd_cents.is_none() => {
+                p.details.info.availability = match prior {
+                    Availability::Available if p.details.info.price_usd_cents.is_none() => {
                         Availability::OnRequest
                     }
                     Availability::Private if p.visibility == Visibility::Published => {
@@ -234,18 +274,22 @@ impl Painting {
             if change.details.is_some() {
                 return Err(Error::Bad("Specify either details or a price adjustment"));
             }
-            self.details.price_usd_cents = Some(price);
+            self.details.info.price_usd_cents = Some(price);
             self.details.validate()?;
         } else if change.details.is_none() && change.visibility.is_none() {
             return Err(Error::Bad("Specify a change"));
         }
-        if let Some(details) = change.details {
+        if let Some(mut details) = change.details {
+            // Older clients can still edit a painting without dropping its date.
+            if details.painted_on.is_none() {
+                details.painted_on = self.details.painted_on.take();
+            }
             details.validate()?;
-            if details.availability == Availability::Sold
-                && self.details.availability != Availability::Sold
+            if details.info.availability == Availability::Sold
+                && self.details.info.availability != Availability::Sold
             {
-                self.previous_availability = Some(self.details.availability);
-            } else if details.availability != Availability::Sold {
+                self.previous_availability = Some(self.details.info.availability);
+            } else if details.info.availability != Availability::Sold {
                 self.previous_availability = None;
             }
             self.details = details;
@@ -254,17 +298,43 @@ impl Painting {
             self.visibility = visibility;
         }
         if self.visibility == Visibility::Published {
-            if self.photo_id.is_none() || self.details.availability == Availability::Private {
+            if self.photo_id.is_none() || self.details.info.availability == Availability::Private {
                 return Err(Error::Bad(
                     "A public painting needs a photo and non-private availability",
                 ));
             }
-            if self.details.availability == Availability::Available
-                && self.details.price_usd_cents.is_none()
+            if self.details.info.availability == Availability::Available
+                && self.details.info.price_usd_cents.is_none()
             {
                 return Err(Error::Bad("Provide a price or choose on_request"));
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_paintings_can_be_dated_later() {
+        let mut details: Details =
+            serde_json::from_str(r#"{"title":"Study","availability":"private"}"#).unwrap();
+        assert!(details.validate().is_ok());
+        assert!(details.painted_on.is_none());
+        for invalid in [
+            "",
+            "0000-01-01",
+            "2024",
+            "2024-2-28",
+            "2025-02-29",
+            "2024-10-01T00:00Z",
+        ] {
+            details.painted_on = Some(invalid.into());
+            assert!(details.validate().is_err());
+        }
+        details.painted_on = Some("2024-02-29".into());
+        assert!(details.validate().is_ok());
     }
 }

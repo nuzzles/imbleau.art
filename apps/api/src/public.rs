@@ -60,7 +60,7 @@ impl Audience {
             Self::Public => {
                 p.photo_id.is_some()
                     && p.visibility == Visibility::Published
-                    && p.details.availability != Availability::Private
+                    && p.details.info.availability != Availability::Private
             }
             Self::Artist => true,
         }
@@ -222,10 +222,10 @@ pub async fn inquire(State(app): State<Shared>, Json(input): Json<Inquiry>) -> R
     let work = match input.painting_id {
         Some(id) => {
             let p = app.get(&id).await?;
-            if !Audience::Public.includes(&p) || p.details.availability == Availability::Sold {
+            if !Audience::Public.includes(&p) || p.details.info.availability == Availability::Sold {
                 return Err(Error::Missing);
             }
-            format!("{} ({id})", p.details.title)
+            format!("{} ({id})", p.details.info.title)
         }
         None => "General inquiry".to_owned(),
     };

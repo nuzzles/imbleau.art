@@ -42,22 +42,11 @@ export type DailySize = '360' | '720' | '1200';
 
 export type Decision = 'publish' | 'discard';
 
-export type Details = {
-    alt_text?: string | null;
-    availability: Availability;
-    collection?: string | null;
-    description?: string | null;
+export type Details = PaintingInfo & {
     /**
-     * Include the units given by the artist.
+     * Older imports may have no known creation date.
      */
-    dimensions?: string | null;
-    gallery_name?: string | null;
-    medium?: string | null;
-    /**
-     * Whole US cents. Never infer a price from a photograph.
-     */
-    price_usd_cents?: number | null;
-    title: string;
+    painted_on?: string | null;
 };
 
 export type Handoff = {
@@ -70,6 +59,18 @@ export type Inquiry = {
     name: string;
     painting_id?: string | null;
     website?: string;
+};
+
+export type NewDraft = {
+    details: NewPainting;
+    image_base64?: string | null;
+};
+
+export type NewPainting = PaintingInfo & {
+    /**
+     * Date the artist painted the work, in YYYY-MM-DD format.
+     */
+    painted_on: string;
 };
 
 export type Painting = {
@@ -90,6 +91,24 @@ export type PaintingEdit = {
     image_base64?: string | null;
     revision: number;
     visibility: Visibility;
+};
+
+export type PaintingInfo = {
+    alt_text?: string | null;
+    availability: Availability;
+    collection?: string | null;
+    description?: string | null;
+    /**
+     * Include the units given by the artist.
+     */
+    dimensions?: string | null;
+    gallery_name?: string | null;
+    medium?: string | null;
+    /**
+     * Whole US cents. Never infer a price from a photograph.
+     */
+    price_usd_cents?: number | null;
+    title: string;
 };
 
 export type ProfileDecision = {
@@ -216,6 +235,37 @@ export type SavePaintingResponses = {
 };
 
 export type SavePaintingResponse = SavePaintingResponses[keyof SavePaintingResponses];
+
+export type AddPaintingData = {
+    body: NewDraft;
+    path?: never;
+    query?: never;
+    url: '/draft/paintings';
+};
+
+export type AddPaintingErrors = {
+    /**
+     * Invalid painting or photo
+     */
+    400: unknown;
+    /**
+     * Sign in required
+     */
+    401: unknown;
+    /**
+     * Missing or invalid fields
+     */
+    422: unknown;
+};
+
+export type AddPaintingResponses = {
+    /**
+     * New draft
+     */
+    200: Work;
+};
+
+export type AddPaintingResponse = AddPaintingResponses[keyof AddPaintingResponses];
 
 export type AdminProfileData = {
     body?: never;
@@ -790,7 +840,7 @@ export type EditResponses = {
 export type EditResponse = EditResponses[keyof EditResponses];
 
 export type CreateData = {
-    body: Details;
+    body: NewPainting;
     path?: never;
     query?: never;
     url: '/paintings';

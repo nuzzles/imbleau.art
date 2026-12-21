@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, expect, test, vi } from "vitest"
 import { SignIn } from "./components/SignIn"
 import { Portfolio } from "./components/Portfolio"
-import { gallery, highlights, label, priceInCents, status, type Work } from "./gallery"
+import { archive, gallery, highlights, label, priceInCents, status, type Work } from "./gallery"
 
 const painting: Work = {
     id: "oil",
@@ -56,7 +56,8 @@ test("private gallery includes drafts, omits inquiries and never asks for the ke
     const site = gallery("admin-dev.imbleau.art")
     const page = renderToStaticMarkup(<Portfolio site={site} works={[painting, draft]} initial={draft.id} />)
     expect(page).toMatch(/crossorigin="use-credentials"/i)
-    expect(page).toContain("Studies")
+    expect(page).not.toContain("Studies")
+    expect(page).toContain("Add painting")
     expect(page).toContain("Sign out")
     expect(page).toContain("https://api-dev.imbleau.art/draft/study/preview")
     expect(page).not.toMatch(/Contact|Inquire/)
@@ -365,4 +366,36 @@ test("keeps both painting arrows outside the scrolling viewer on public and admi
         expect(actions).toContain('aria-label="Next painting"')
         expect(dialog).toContain('class="viewer"')
     }
+})
+
+test("groups by creation year and orders newest first with undated imports last", () => {
+    const dated = (title: string, painted_on: string) => ({
+        ...painting,
+        id: title,
+        details: { ...painting.details, title, painted_on },
+    })
+    const works = [
+        painting,
+        dated("Early", "2024-01-01"),
+        dated("Zinc", "2025-01-01"),
+        dated("Late", "2024-12-31"),
+        dated("Aster", "2025-01-01"),
+    ]
+    const { years, ordered } = archive(works)
+    expect([...years.keys()]).toEqual(["2025", "2024", "Undated"])
+    expect(ordered.map((w) => w.details.title)).toEqual(["Aster", "Zinc", "Late", "Early", "Harbor"])
+    expect(highlights(works).map((w) => w.details.painted_on)).toEqual(ordered.map((w) => w.details.painted_on))
+    const page = renderToStaticMarkup(<Portfolio site={gallery("imbleau.art")} works={works} />)
+    expect(page).toMatch(/href="#year-2025".*href="#year-2024".*href="#year-undated"/)
+    expect(page).not.toMatch(/Collections|Add painting/)
+})
+test("saves new dated drafts through the admin session", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json(draft))
+    vi.stubGlobal("fetch", fetch)
+    const body = { details: { ...draft.details, painted_on: "2024-02-29" } }
+    await gallery("admin-dev.imbleau.art").addPainting(body)
+    const req = fetch.mock.calls[0][0] as Request
+    expect(req.url).toBe("https://api-dev.imbleau.art/draft/paintings")
+    expect(req.credentials).toBe("include")
+    expect(await req.json()).toEqual(body)
 })
