@@ -236,7 +236,13 @@ try {
     assert.equal(approved.has_draft, false)
     assert.deepEqual(await readBio(), saved.profile)
     assert.equal((await http("GET", "/gallery/profile/portrait", undefined, 200, false)).readUInt16BE(), 0xffd8)
-    const changed = await call("edit_profile", { revision: approved.revision, headline: "Unpublished" })
+    const reset = { revision: approved.revision, reset_portrait: true }
+    await update("/draft/profile", { ...edit, ...reset }, 400)
+    const original = await update("/draft/profile", reset)
+    assert.equal(original.profile.has_portrait, false)
+    assert.equal((await readBio()).has_portrait, true)
+    const reverted = await update("/draft/profile/decision", { revision: original.revision, action: "discard" })
+    const changed = await call("edit_profile", { revision: reverted.revision, headline: "Unpublished" })
     assert.equal(changed.profile.summary, edit.summary)
     assert.equal(changed.profile.has_portrait, true)
     const discarded = await call("decide_profile", { revision: changed.revision, action: "discard" })
@@ -349,11 +355,38 @@ try {
     assert.equal(sale.details.availability, "sold")
     assert.equal(sale.visibility, "draft")
     assert.deepEqual((await status(sale.revision, "undo_sale")).details, unsold.details)
-    assert.equal((await status(sale.revision + 1, "delete")).visibility, "archived")
+    const paintingPath = "/draft/painting"
+    const manual = {
+        id,
+        revision: sale.revision + 1,
+        visibility: "draft",
+        details: { ...unsold.details, title: "Morning light", availability: "available", price_usd_cents: 15250 },
+        image_base64: edit.image_base64,
+    }
+    await update(paintingPath, manual, 403, "https://example.org")
+    await update(paintingPath, { ...manual, image_base64: "bad" }, 400)
+    await update(paintingPath, { ...manual, visibility: "published" }, 400)
+    const revised = await update(paintingPath, manual)
+    assert.equal(revised.revision, manual.revision + 1)
+    assert.equal(revised.has_photo, true)
+    assert.deepEqual(revised.details, manual.details)
+    await update(paintingPath, manual, 409)
+    await http("GET", publicWork, undefined, 404, false)
+    const publish = { id, revision: revised.revision, visibility: "published", details: revised.details }
+    await update(paintingPath, { ...publish, details: { ...revised.details, price_usd_cents: null } }, 400)
+    const visible = await update(paintingPath, publish)
+    assert.deepEqual((await http("GET", publicWork, undefined, 200, false)).details, revised.details)
+    await update(paintingPath, { ...manual, revision: visible.revision }, 400)
+    const hidden = await update(paintingPath, { ...publish, revision: visible.revision, visibility: "draft" })
+    await http("GET", publicWork, undefined, 404, false)
+    const archived = await status(hidden.revision, "delete")
+    assert.equal(archived.visibility, "archived")
+    await update(paintingPath, { ...manual, revision: archived.revision }, 400)
     assert.equal((await view("/draft/logout", "POST")).status, 204)
     assert.equal((await view("/draft")).status, 401)
     assert.equal(await (await view("/draft/session")).json(), false)
     await status(deleted.revision, "restore", 401)
+    await update(paintingPath, manual, 401)
     await update("/draft/profile", edit, 401)
     await update("/draft/setup", { email: "visitor@example.org" }, 401)
     assert.equal((await view("/draft/setup")).status, 401)

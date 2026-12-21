@@ -122,6 +122,7 @@ nav :is(a, button):hover,
 footer button:hover,
 .filters button[aria-pressed="true"],
 .filters button:hover,
+aside a,
 aside button:not([aria-pressed]) {
     text-decoration: underline;
     text-underline-offset: 7px;
@@ -143,8 +144,10 @@ aside > div {
 }
 aside > div:last-child {
     justify-content: end;
+    gap: 0 16px;
+    flex-wrap: wrap;
 }
-aside button:focus-visible {
+aside :is(a, button):focus-visible {
     outline-color: white;
     outline-offset: -3px;
 }
@@ -683,7 +686,7 @@ textarea {
 @media (min-width: 921px) {
     aside {
         display: grid;
-        grid-template-columns: 1fr auto 1fr;
+        grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
     }
     aside > div:last-child {
         grid-column: 3;
@@ -871,14 +874,45 @@ textarea {
     margin: auto;
     padding-block: 35px;
 }
-.bio-form input[type="file"] {
-    font-size: 0.92rem;
-    min-height: 50px;
+dialog.edit {
+    width: min(94vw, 700px);
+}
+.photo-editor {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px 24px;
+    padding: 16px;
+    background: #f1efe8;
+}
+.photo-editor img {
+    width: 112px;
+    height: 128px;
+    object-fit: contain;
+}
+.photo-editor > div {
+    flex: 1 1 230px;
+}
+.photo-editor p:not([role]) {
+    color: var(--muted);
+    font-size: 0.9rem;
+    margin-block: 4px;
+}
+.photo-editor button:hover {
+    text-decoration: underline;
+}
+.field-pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: 18px;
+}
+.painting-form :is(input, select) {
+    min-height: 46px;
 }
 .bio-form textarea {
     line-height: 1.55;
 }
-.bio-form .edit-row {
+:is(.bio-form, .painting-form) > .edit-row {
     justify-content: end;
 }
 .guide {
@@ -978,6 +1012,7 @@ textarea {
     }
     .visibility button {
         flex: 1 0 30%;
+        min-width: max-content;
     }
     .editor .edit-row {
         justify-content: space-between;

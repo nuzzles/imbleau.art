@@ -1,9 +1,7 @@
-Your gallery editing key for {origin}
+Your gallery editing API Key is
 
 {key}
 
 Keep this private. Anyone with this key can change the gallery. Never paste it in a conversation or forward this message.
 
-Open Codex Desktop and go to Settings → MCP servers. Add a Streamable HTTP server named Gallery with the URL {origin}/mcp. Under Headers, add X-API-Key and paste the key above as its value. If Gallery is already listed, update its header instead. Save and restart the connection.
-
-Type /mcp in a new local conversation to check the connection. Try “List my paintings without making any changes.” Review prices and photos before approving publication.
+Go to {origin}/mcp for MCP setup instructions.

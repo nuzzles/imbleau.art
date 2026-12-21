@@ -3,17 +3,10 @@ import { ArrowRight, Pencil, Check } from "lucide-react"
 import portrait from "../roselynn.webp"
 import { failure, type Gallery } from "../gallery"
 import type { Decision, ProfilePreview } from "../generated/api"
-
-function readPhoto(file: File) {
-    return new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onerror = () => reject(reader.error)
-        reader.onload = () => resolve(String(reader.result).split(",")[1])
-        reader.readAsDataURL(file)
-    })
-}
+import { PhotoEditor, type PhotoChange } from "./PhotoEditor"
 
 export function About({ home, site, initial }: { home: string; site: Gallery; initial: ProfilePreview }) {
+    const [photo, setPhoto] = useState<PhotoChange>()
     const [preview, setPreview] = useState(initial)
     const [editing, setEditing] = useState(false)
     const [busy, setBusy] = useState(false)
@@ -22,30 +15,25 @@ export function About({ home, site, initial }: { home: string; site: Gallery; in
     const [decision, setDecision] = useState<Decision | null>(null)
     const heading = useRef<HTMLHeadingElement>(null)
     const { profile, revision, has_draft } = preview
+    const current = profile.has_portrait ? site.portrait() : portrait
     const focusTitle = () => requestAnimationFrame(() => heading.current?.focus())
     async function update(action: Decision | "save", form?: FormData) {
-        if (busy) return
+        if (busy || photo === "reading") return
         setBusy(true)
         setError("")
         setMessage("")
         try {
             if (form) {
-                const file = form.get("portrait") as File
-                if (
-                    file.size > 4194304 ||
-                    (file.size && !["image/jpeg", "image/webp", "image/png"].includes(file.type))
-                ) {
-                    setError("Choose a JPEG, PNG or WebP under 4 MB.")
-                    return
-                }
                 setPreview(
                     await site.saveProfile({
                         revision,
                         headline: String(form.get("headline")),
                         summary: String(form.get("summary")),
-                        image_base64: file.size ? await readPhoto(file) : undefined,
+                        image_base64: photo?.split(",")[1],
+                        reset_portrait: photo === "reset",
                     })
                 )
+                setPhoto(undefined)
                 setEditing(false)
                 setMessage("Draft saved. Review your page below before publishing.")
             } else if (action !== "save") {
@@ -74,6 +62,7 @@ export function About({ home, site, initial }: { home: string; site: Gallery; in
                             <>
                                 <button
                                     onClick={() => {
+                                        setPhoto(undefined)
                                         setEditing(true)
                                         setError("")
                                         setMessage("")
@@ -128,10 +117,13 @@ export function About({ home, site, initial }: { home: string; site: Gallery; in
                     <h1 tabIndex={-1} ref={heading}>
                         Edit profile
                     </h1>
-                    <label>
-                        Profile photo <span> · Optional, up to 4 MB</span>
-                        <input type="file" accept="image/jpeg,image/png,image/webp" name="portrait" />
-                    </label>
+                    <PhotoEditor
+                        current={current}
+                        original={portrait}
+                        photo={photo}
+                        change={setPhoto}
+                        disabled={busy}
+                    />
                     <label>
                         Headline
                         <input name="headline" required maxLength={120} defaultValue={profile.headline} />
@@ -145,6 +137,7 @@ export function About({ home, site, initial }: { home: string; site: Gallery; in
                             disabled={busy}
                             type="button"
                             onClick={() => {
+                                setPhoto(undefined)
                                 setEditing(false)
                                 setError("")
                                 focusTitle()
@@ -152,7 +145,7 @@ export function About({ home, site, initial }: { home: string; site: Gallery; in
                         >
                             Cancel
                         </button>
-                        <button className="solid" disabled={busy}>
+                        <button className="solid" disabled={busy || photo === "reading"}>
                             <Check size={18} />
                             {busy ? "Saving…" : "Save and preview"}
                         </button>
@@ -170,7 +163,7 @@ export function About({ home, site, initial }: { home: string; site: Gallery; in
                         <div className="portrait">
                             <img
                                 key={revision}
-                                src={profile.has_portrait ? site.portrait() : portrait}
+                                src={current}
                                 alt="RoseLynn Imbleau"
                                 width={258}
                                 height={300}

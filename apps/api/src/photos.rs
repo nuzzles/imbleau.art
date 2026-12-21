@@ -55,6 +55,14 @@ pub fn thumbnail(jpeg: Vec<u8>, max_edge: u32) -> Result<Vec<u8>> {
 }
 
 impl App {
+    pub(crate) async fn store_encoded_photo(&self, data: String) -> Result<String> {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        let bytes = STANDARD
+            .decode(data)
+            .map_err(|_| Error::Bad("Invalid image"))?;
+        self.store_photo(bytes).await
+    }
+
     pub async fn preview_bytes(&self, id: &str) -> Result<Vec<u8>> {
         let photo = self.get(id).await?.photo_id.ok_or(Error::Missing)?;
         self.read_preview(&photo).await

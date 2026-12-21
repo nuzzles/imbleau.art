@@ -1,4 +1,8 @@
-use crate::{Error, Page, Result, Shared, auth, gallery::StatusChange, profile, public};
+use crate::{
+    Error, Page, Result, Shared, auth,
+    gallery::{PaintingEdit, StatusChange},
+    profile, public,
+};
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Path, Query, Request, State},
@@ -212,6 +216,18 @@ async fn email_setup(
     auth::deliver(&app, &email, auth::Mail::Setup).await
 }
 
+/// Edit a painting in the admin site. Photo replacements must be saved as drafts.
+#[utoipa::path(post,path="/draft/painting",operation_id="save_painting",tag="Drafts",security(("draft_view"=[])),request_body=PaintingEdit,
+    responses((status=200,body=public::Work,description="Updated painting"),
+        (status=400,description="Invalid painting or photo"),(status=401,description="Sign in required"),
+        (status=409,description="Stale revision")))]
+async fn save_painting(
+    State(app): State<Shared>,
+    Json(edit): Json<PaintingEdit>,
+) -> Result<Json<public::Work>> {
+    Ok(Json(public::Work::admin(app.edit_from_admin(edit).await?)))
+}
+
 /// Mark a painting sold, undo a sale, move it to Deleted or restore it as a draft.
 #[utoipa::path(post,path="/draft/status",tag="Drafts",security(("draft_view"=[])),request_body=StatusChange,
     responses((status=200,body=public::Work,description="Updated work"),(status=409,description="Stale revision")))]
@@ -249,12 +265,14 @@ pub fn routes(app: &Shared) -> Router<Shared> {
     let Some(origin) = site(app) else {
         return Router::new();
     };
+    let photo_limit = DefaultBodyLimit::max(crate::photos::MAX * 4 / 3 + 32768);
     Router::new()
+        .route("/draft/painting", post(save_painting).layer(photo_limit))
         .route(
             "/draft/profile",
             get(profile::admin_profile)
                 .post(profile::save_profile)
-                .layer(DefaultBodyLimit::max(crate::photos::MAX * 4 / 3 + 32768)),
+                .layer(photo_limit),
         )
         .route("/draft/profile/portrait", get(profile::admin_portrait))
         .route("/draft/profile/decision", post(profile::decide_profile))

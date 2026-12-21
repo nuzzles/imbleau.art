@@ -93,6 +93,17 @@ pub struct StatusChange {
     action: Action,
 }
 
+#[derive(utoipa::ToSchema, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PaintingEdit {
+    id: String,
+    revision: i64,
+    details: Details,
+    visibility: Visibility,
+    /// Only drafts accept a replacement photo. Save and review it before publishing.
+    image_base64: Option<String>,
+}
+
 impl Details {
     fn validate(&self) -> Result<()> {
         if self.title.trim().is_empty()
@@ -140,39 +151,29 @@ impl App {
 
     pub async fn edit(&self, change: Change) -> Result<Painting> {
         let mut p = self.get(&change.id).await?;
-        if p.revision != change.revision {
-            return Err(Error::Conflict);
+        p.apply_change(change)?;
+        self.save(p).await
+    }
+
+    pub async fn edit_from_admin(&self, edit: PaintingEdit) -> Result<Painting> {
+        let mut p = self.get(&edit.id).await?;
+        if p.visibility == Visibility::Archived || edit.visibility == Visibility::Archived {
+            return Err(Error::Bad("Use the delete or restore action"));
         }
-        if let Some(price) = change.price_usd_cents {
-            if change.details.is_some() {
-                return Err(Error::Bad("Specify either details or a price adjustment"));
-            }
-            p.details.price_usd_cents = Some(price);
-            p.details.validate()?;
-        } else if change.details.is_none() && change.visibility.is_none() {
-            return Err(Error::Bad("Specify a change"));
+        if edit.image_base64.is_some()
+            && (p.visibility != Visibility::Draft || edit.visibility != Visibility::Draft)
+        {
+            return Err(Error::Bad("Only drafts can receive a new photo"));
         }
-        if let Some(details) = change.details {
-            details.validate()?;
-            if details.availability != Availability::Sold {
-                p.previous_availability = None;
-            }
-            p.details = details;
-        }
-        if let Some(visibility) = change.visibility {
-            p.visibility = visibility;
-        }
-        if p.visibility == Visibility::Published {
-            if p.photo_id.is_none() || p.details.availability == Availability::Private {
-                return Err(Error::Bad(
-                    "A public painting needs a photo and non-private availability",
-                ));
-            }
-            if p.details.availability == Availability::Available
-                && p.details.price_usd_cents.is_none()
-            {
-                return Err(Error::Bad("Provide a price or choose on_request"));
-            }
+        p.apply_change(Change {
+            id: edit.id,
+            revision: edit.revision,
+            details: Some(edit.details),
+            visibility: Some(edit.visibility),
+            price_usd_cents: None,
+        })?;
+        if let Some(data) = edit.image_base64 {
+            p.photo_id = Some(self.store_encoded_photo(data).await?);
         }
         self.save(p).await
     }
@@ -221,5 +222,49 @@ impl App {
             return Err(Error::Conflict);
         }
         Ok(p)
+    }
+}
+
+impl Painting {
+    fn apply_change(&mut self, change: Change) -> Result<()> {
+        if self.revision != change.revision {
+            return Err(Error::Conflict);
+        }
+        if let Some(price) = change.price_usd_cents {
+            if change.details.is_some() {
+                return Err(Error::Bad("Specify either details or a price adjustment"));
+            }
+            self.details.price_usd_cents = Some(price);
+            self.details.validate()?;
+        } else if change.details.is_none() && change.visibility.is_none() {
+            return Err(Error::Bad("Specify a change"));
+        }
+        if let Some(details) = change.details {
+            details.validate()?;
+            if details.availability == Availability::Sold
+                && self.details.availability != Availability::Sold
+            {
+                self.previous_availability = Some(self.details.availability);
+            } else if details.availability != Availability::Sold {
+                self.previous_availability = None;
+            }
+            self.details = details;
+        }
+        if let Some(visibility) = change.visibility {
+            self.visibility = visibility;
+        }
+        if self.visibility == Visibility::Published {
+            if self.photo_id.is_none() || self.details.availability == Availability::Private {
+                return Err(Error::Bad(
+                    "A public painting needs a photo and non-private availability",
+                ));
+            }
+            if self.details.availability == Availability::Available
+                && self.details.price_usd_cents.is_none()
+            {
+                return Err(Error::Bad("Provide a price or choose on_request"));
+            }
+        }
+        Ok(())
     }
 }

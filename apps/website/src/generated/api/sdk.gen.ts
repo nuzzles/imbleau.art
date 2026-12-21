@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AdminPortraitData, AdminPortraitErrors, AdminPortraitResponses, AdminProfileData, AdminProfileResponses, ChangeStatusData, ChangeStatusErrors, ChangeStatusResponses, CreateData, CreateErrors, CreateResponses, DailyArtData, DailyArtErrors, DailyArtResponses, DailyImageData, DailyImageErrors, DailyImageResponses, DecideProfileData, DecideProfileErrors, DecideProfileResponses, DraftCatalogData, DraftCatalogErrors, DraftCatalogResponses, DraftImageData, DraftImageErrors, DraftImageResponses, EditData, EditErrors, EditResponses, EmailSetupData, EmailSetupErrors, EmailSetupResponses, ExchangeData, ExchangeErrors, ExchangeResponses, ForgotData, ForgotErrors, ForgotResponses, GalleryCatalogData, GalleryCatalogResponses, GalleryImageData, GalleryImageErrors, GalleryImageResponses, GalleryWorkData, GalleryWorkErrors, GalleryWorkResponses, HealthData, HealthResponses, InquireData, InquireErrors, InquireResponses, ListData, ListErrors, ListResponses, LogoutData, LogoutResponses, McpData, McpErrors, McpResponses, PreviewData, PreviewErrors, PreviewResponses, PublicPortraitData, PublicPortraitErrors, PublicPortraitResponses, PublicProfileData, PublicProfileResponses, ReadData, ReadErrors, ReadResponses, RequestDraftLinkData, RequestDraftLinkErrors, RequestDraftLinkResponses, SaveProfileData, SaveProfileErrors, SaveProfileResponses, SetupGuideData, SetupGuideResponses, SignedInData, SignedInResponses, UploadData, UploadErrors, UploadResponses, WhoamiData, WhoamiErrors, WhoamiResponses } from './types.gen';
+import type { AdminPortraitData, AdminPortraitErrors, AdminPortraitResponses, AdminProfileData, AdminProfileResponses, ChangeStatusData, ChangeStatusErrors, ChangeStatusResponses, CreateData, CreateErrors, CreateResponses, DailyArtData, DailyArtErrors, DailyArtResponses, DailyImageData, DailyImageErrors, DailyImageResponses, DecideProfileData, DecideProfileErrors, DecideProfileResponses, DraftCatalogData, DraftCatalogErrors, DraftCatalogResponses, DraftImageData, DraftImageErrors, DraftImageResponses, EditData, EditErrors, EditResponses, EmailSetupData, EmailSetupErrors, EmailSetupResponses, ExchangeData, ExchangeErrors, ExchangeResponses, ForgotData, ForgotErrors, ForgotResponses, GalleryCatalogData, GalleryCatalogResponses, GalleryImageData, GalleryImageErrors, GalleryImageResponses, GalleryWorkData, GalleryWorkErrors, GalleryWorkResponses, HealthData, HealthResponses, InquireData, InquireErrors, InquireResponses, ListData, ListErrors, ListResponses, LogoutData, LogoutResponses, McpData, McpErrors, McpResponses, PreviewData, PreviewErrors, PreviewResponses, PublicPortraitData, PublicPortraitErrors, PublicPortraitResponses, PublicProfileData, PublicProfileResponses, ReadData, ReadErrors, ReadResponses, RequestDraftLinkData, RequestDraftLinkErrors, RequestDraftLinkResponses, SavePaintingData, SavePaintingErrors, SavePaintingResponses, SaveProfileData, SaveProfileErrors, SaveProfileResponses, SetupGuideData, SetupGuideResponses, SignedInData, SignedInResponses, UploadData, UploadErrors, UploadResponses, WhoamiData, WhoamiErrors, WhoamiResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -42,6 +42,23 @@ export const logout = <ThrowOnError extends boolean = false>(options?: Options<L
         }],
     url: '/draft/logout',
     ...options
+});
+
+/**
+ * Edit a painting in the admin site. Photo replacements must be saved as drafts.
+ */
+export const savePainting = <ThrowOnError extends boolean = false>(options: Options<SavePaintingData, ThrowOnError>) => (options.client ?? client).post<SavePaintingResponses, SavePaintingErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-gallery_admin',
+            type: 'apiKey'
+        }],
+    url: '/draft/painting',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 export const adminProfile = <ThrowOnError extends boolean = false>(options?: Options<AdminProfileData, ThrowOnError>) => (options?.client ?? client).get<AdminProfileResponses, unknown, ThrowOnError>({
@@ -179,7 +196,7 @@ export const draftImage = <ThrowOnError extends boolean = false>(options: Option
 });
 
 /**
- * Request setup instructions and the gallery key by email.
+ * Request the gallery key and a link to the private setup guide by email.
  *
  * Only addresses on imbleau.art or imbleau.com qualify. A successful response does not confirm delivery.
  */

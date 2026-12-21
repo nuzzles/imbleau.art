@@ -4,6 +4,8 @@ import {
     saveProfile,
     decideProfile,
     changeStatus,
+    savePainting,
+    type PaintingEdit,
     signedIn,
     setupGuide,
     emailSetup,
@@ -83,6 +85,7 @@ export function gallery(host: string, preview = false) {
                 : client.buildUrl<PublicPortraitData>({ url: "/gallery/profile/portrait" }),
         saveProfile: async (body: ProfileEdit) => (await saveProfile({ ...options, body })).data,
         decideProfile: async (body: ProfileDecision) => (await decideProfile({ ...options, body })).data,
+        savePainting: async (body: PaintingEdit) => (await savePainting({ ...options, body })).data,
         changeStatus: async (body: StatusChange) => (await changeStatus({ ...options, body })).data,
         guide: async () => (await setupGuide(options)).data,
         requestKey: async (email: string) => (await emailSetup({ client, body: { email } })).response?.status,
@@ -167,6 +170,15 @@ export function description(work: Work) {
             .replaceAll("×", "x")
             .replace(/[\s"″,·]/g, "")
     return text && normalize(text) !== normalize(label(work)) ? text : null
+}
+
+export function priceInCents(value: string) {
+    const price = value.trim()
+    if (!price) return null
+    if (!/^\d+(\.\d{1,2})?$/.test(price)) return NaN
+    const [dollars, cents = ""] = price.split(".")
+    const amount = Number(dollars) * 100 + Number(cents.padEnd(2, "0"))
+    return Number.isSafeInteger(amount) && amount > 0 ? amount : NaN
 }
 
 export function status({ details: d }: Work) {

@@ -44,7 +44,7 @@ fn allowed(email: &str) -> bool {
             .all(|v| v.is_ascii_alphanumeric() || b".+-_".contains(&v))
 }
 
-/// Request setup instructions and the gallery key by email.
+/// Request the gallery key and a link to the private setup guide by email.
 ///
 /// Only addresses on imbleau.art or imbleau.com qualify. A successful response does not confirm delivery.
 #[utoipa::path(post, path = "/forgot", tag = "Service",
@@ -102,7 +102,7 @@ pub async fn deliver(app: &Shared, email: &str, mail: Mail) -> Result<StatusCode
         return Ok(StatusCode::TOO_MANY_REQUESTS);
     }
     let content = match mail {
-        Mail::Setup => setup_message(&app.origin, &app.key),
+        Mail::Setup => setup_message(draft::site(app).ok_or(Error::Internal)?, &app.key),
         Mail::Preview => draft::preview_message(&draft::email_link(app, now).await?),
     }
     .map_err(|_| Error::Internal)?;
@@ -140,12 +140,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn setup_mail_declares_utf8() {
-        let message = setup_message("https://example.org", "test-key").unwrap();
+    fn setup_mail_links_to_the_admin_guide() {
+        let message = setup_message("https://admin-dev.imbleau.art", "test-key").unwrap();
         let text = message.body().unwrap().text().unwrap();
         assert_eq!(text.charset(), Some("UTF-8"));
-        assert!(text.data().contains("https://example.org/mcp"));
-        assert!(text.data().contains("test-key"));
+        assert_eq!(
+            text.data(),
+            concat!(
+                "Your gallery editing API Key is\n\ntest-key\n\n",
+                "Keep this private. Anyone with this key can change the gallery. ",
+                "Never paste it in a conversation or forward this message.\n\n",
+                "Go to https://admin-dev.imbleau.art/mcp for MCP setup instructions.\n"
+            )
+        );
     }
 
     #[test]
