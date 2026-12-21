@@ -163,6 +163,12 @@ test("sizes the carousel from all captions but exposes only the active slide and
     expect(hero.match(/class="feature-caption" aria-hidden="false"/g)).toHaveLength(1)
     expect(hero.match(/class="feature-caption" aria-hidden="true"/g)).toHaveLength(1)
     expect(hero.match(/<img /g)).toHaveLength(1)
+    expect(hero).toContain('aria-label="Pause slideshow"')
+    expect(hero).not.toContain('aria-live="polite"')
+    const single = renderToStaticMarkup(<Portfolio site={gallery("imbleau.art")} works={[painting]} />)
+    const admin = renderToStaticMarkup(<Portfolio site={gallery("admin.imbleau.art")} works={[painting, other]} />)
+    expect(single).not.toContain("Pause slideshow")
+    expect(admin).not.toContain("Pause slideshow")
 })
 test("moves the biography to About and keeps the shared footer on both pages", () => {
     const site = gallery("imbleau.art")

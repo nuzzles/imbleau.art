@@ -1,8 +1,10 @@
-import { useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import {
     ArrowLeft,
     ArrowRight,
     Globe,
+    Pause,
+    Play,
     Pencil,
     Plus,
     LockKeyhole,
@@ -23,6 +25,7 @@ import {
     type Gallery,
     type Work,
 } from "../gallery"
+import { startSlideshow } from "../slideshow"
 import { observeThumbnail } from "../thumbnails"
 import { Inquiry } from "./Inquiry"
 import { PaintingEditor } from "./PaintingEditor"
@@ -100,14 +103,29 @@ function Painting({
     )
 }
 
-function Arrows({ index, count, move }: { index: number; count: number; move: (delta: number) => void }) {
+function Arrows({
+    index,
+    count,
+    move,
+    rotation,
+}: {
+    index: number
+    count: number
+    move: (delta: number) => void
+    rotation?: { paused: boolean; toggle: () => void }
+}) {
     if (count < 2) return null
     const pad = (n: number) => String(n).padStart(Math.max(2, String(count).length), "0")
     return (
         <div className="controls">
-            <span aria-live="polite">
+            <span aria-live={rotation && !rotation.paused ? "off" : "polite"}>
                 {pad(index + 1)} <span className="divider">/</span> {pad(count)}
             </span>
+            {rotation && (
+                <button aria-label={rotation.paused ? "Play slideshow" : "Pause slideshow"} onClick={rotation.toggle}>
+                    {rotation.paused ? <Play size={19} /> : <Pause size={19} />}
+                </button>
+            )}
             <button aria-label="Previous painting" onClick={() => move(-1)}>
                 <ArrowLeft />
             </button>
@@ -115,6 +133,87 @@ function Arrows({ index, count, move }: { index: number; count: number; move: (d
                 <ArrowRight />
             </button>
         </div>
+    )
+}
+
+function Featured({
+    site,
+    works,
+    view,
+    covered,
+}: {
+    site: Gallery
+    works: Work[]
+    view: (work: Work) => void
+    covered: boolean
+}) {
+    const section = useRef<HTMLElement>(null)
+    const [slide, setSlide] = useState(0)
+    const [paused, setPaused] = useState(false)
+    const [reducedMotion, setReducedMotion] = useState(false)
+    const index = slide < works.length ? slide : 0
+    const hero = works[index]
+    const canRotate = !site.draft && works.length > 1 && !reducedMotion
+    const playing = canRotate && !paused && !covered
+
+    useLayoutEffect(() => {
+        const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
+        const update = () => setReducedMotion(motion.matches)
+        update()
+        motion.addEventListener("change", update)
+        return () => motion.removeEventListener("change", update)
+    }, [])
+
+    useEffect(() => {
+        if (!playing || !section.current) return
+        return startSlideshow(section.current, () => setSlide((current) => (current + 1) % works.length))
+    }, [playing, works.length])
+
+    return (
+        <section className="hero" ref={section} aria-label="Featured paintings">
+            <button
+                className={site.draft ? "feature" : "feature feature-full"}
+                onFocus={(event) => {
+                    if (event.currentTarget.matches(":focus-visible")) setPaused(true)
+                }}
+                onClick={() => view(hero)}
+            >
+                <span className="feature-art">
+                    {site.draft && <Badge work={hero} />}
+                    <Painting
+                        site={site}
+                        work={hero}
+                        key={site.draft ? hero.id + ":" + hero.revision : undefined}
+                        hero
+                    />
+                    <span className="expand">
+                        <Expand size={20} />
+                        <span className="sr-only">View full painting</span>
+                    </span>
+                </span>
+                <span className="caption" aria-live={playing ? "off" : "polite"} aria-atomic="true">
+                    {works.map((work) => (
+                        <span className="feature-caption" key={work.id} aria-hidden={work !== hero}>
+                            <span className="hero-title">{work.details.title}</span>
+                            <span className="medium">
+                                {label(work)}
+                                {label(work) && <span aria-hidden="true"> · </span>}
+                                <strong>{status(work)}</strong>
+                            </span>
+                        </span>
+                    ))}
+                </span>
+            </button>
+            <Arrows
+                count={works.length}
+                index={index}
+                rotation={canRotate ? { paused, toggle: () => setPaused((value) => !value) } : undefined}
+                move={(delta) => {
+                    setPaused(true)
+                    setSlide((index + delta + works.length) % works.length)
+                }}
+            />
+        </section>
     )
 }
 
@@ -376,10 +475,8 @@ export function Portfolio({
             document.title = "RoseLynn Imbleau - Fine art"
         }
     }, [active, first, initial, site.draft, about, daily])
-    const [slide, setSlide] = useState(0)
     const [logoutFailed, setLogoutFailed] = useState(false)
     const featured = highlights(visible.filter((w) => w.has_photo !== false))
-    const hero = featured[slide] || featured[0]
     const view = (work: Work) => setOverlay({ kind: "view", work })
     const signOut = async () => {
         try {
@@ -411,7 +508,6 @@ export function Portfolio({
                                         onClick={() => {
                                             setNotice("")
                                             setVisibility(value)
-                                            setSlide(0)
                                         }}
                                     >
                                         {name} {count}
@@ -489,36 +585,8 @@ export function Portfolio({
                             {notice}
                         </div>
                     )}
-                    {hero && (
-                        <section className="hero" aria-label="Featured paintings">
-                            <button className="feature" onClick={() => view(hero)}>
-                                <span className="feature-art">
-                                    {site.draft && <Badge work={hero} />}
-                                    <Painting site={site} work={hero} key={hero.id + ":" + hero.revision} hero />
-                                    <span className="expand">
-                                        <Expand size={20} />
-                                        <span className="sr-only">View full painting</span>
-                                    </span>
-                                </span>
-                                <span className="caption" aria-live="polite" aria-atomic="true">
-                                    {featured.map((work) => (
-                                        <span className="feature-caption" key={work.id} aria-hidden={work !== hero}>
-                                            <span className="hero-title">{work.details.title}</span>
-                                            <span className="medium">
-                                                {label(work)}
-                                                {label(work) && <span aria-hidden="true"> · </span>}
-                                                <strong>{status(work)}</strong>
-                                            </span>
-                                        </span>
-                                    ))}
-                                </span>
-                            </button>
-                            <Arrows
-                                count={featured.length}
-                                index={slide}
-                                move={(delta) => setSlide((slide + delta + featured.length) % featured.length)}
-                            />
-                        </section>
+                    {featured.length > 0 && (
+                        <Featured key={visibility} site={site} works={featured} view={view} covered={!!overlay} />
                     )}
                     {visible.length > 0 && (
                         <section id="gallery" className="works" aria-labelledby="paintings-title">
@@ -582,7 +650,6 @@ export function Portfolio({
                         if (overlay.kind === "edit") {
                             if (!matches(updated, visibility)) {
                                 setVisibility("all")
-                                setSlide(0)
                             }
                             setOverlay({ kind: "view", work: updated })
                             setNotice(updated.details.title + (overlay.work ? " — Changes saved" : " — Draft created"))
@@ -600,7 +667,6 @@ export function Portfolio({
                         setOverlay(null)
                         if (!matches(updated, visibility)) {
                             setVisibility("all")
-                            setSlide(0)
                             requestAnimationFrame(() =>
                                 document.querySelector<HTMLButtonElement>(".visibility button")?.focus()
                             )
