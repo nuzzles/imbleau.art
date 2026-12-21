@@ -23,6 +23,7 @@ const draft: Work = {
 afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
 })
 test("keeps public environments on their own published catalog even with a draft query", () => {
     for (const prefix of ["dev", "stg", ""]) {
@@ -252,13 +253,24 @@ test("links to the matching admin site without sharing a key", () => {
     }
 })
 
+test("only offers email on the public footer after forwarding is enabled", () => {
+    const render = (host: string) => renderToStaticMarkup(<Portfolio site={gallery(host)} works={[]} />)
+    vi.stubEnv("VITE_ARTIST_MAIL_ENABLED", "false")
+    expect(render("imbleau.art")).not.toContain("Reveal email")
+    vi.stubEnv("VITE_ARTIST_MAIL_ENABLED", "true")
+    const page = render("imbleau.art")
+    expect(page).toMatch(/<footer>.*aria-haspopup="dialog">Reveal email/)
+    expect(page).not.toMatch(/mailto:|@imbleau/)
+    expect(render("admin.imbleau.art")).not.toContain("Reveal email")
+})
+
 test("opens a standalone Contact page with the general inquiry form and plain internal links", () => {
     const page = renderToStaticMarkup(<Portfolio site={gallery("imbleau.art")} works={[]} contact />)
     expect(page).toContain("<h1>Contact RoseLynn</h1>")
     expect(page).toContain('href="/contact" aria-current="page">Contact</a>')
     expect(page).toContain('href="https://admin.imbleau.art/">Admin</a>')
     expect(page).toContain('name="message"')
-    expect(page).not.toMatch(/painting_id|<dialog|lucide-arrow-up-right/)
+    expect(page).not.toMatch(/painting_id|<dialog[^>]*class="contact"|lucide-arrow-up-right/)
 })
 test("makes public paintings shareable and keeps admin work private", () => {
     const site = gallery("imbleau.art")

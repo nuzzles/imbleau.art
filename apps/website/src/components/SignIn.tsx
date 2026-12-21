@@ -30,8 +30,7 @@ export function SignIn({ site, expired }: { site: Gallery; expired: boolean }) {
                         try {
                             const status = await site.requestLink(email)
                             if (status === 202) setSent(true)
-                            else if (status === 400)
-                                setError("Use an email address ending in @imbleau.com or @imbleau.art.")
+                            else if (status === 400) setError("Use an email address approved for gallery access.")
                             else if (status === 429)
                                 setError("Please check your inbox, or wait 15 minutes before trying again.")
                             else setError("We couldn’t send the link. Please try again.")
@@ -44,7 +43,7 @@ export function SignIn({ site, expired }: { site: Gallery; expired: boolean }) {
                 >
                     <LockKeyhole size={28} />
                     <h1>Gallery admin</h1>
-                    <p>Enter your imbleau.com or imbleau.art email address to manage your paintings and About page.</p>
+                    <p>Enter your gallery email address to manage your paintings and About page.</p>
                     <label>
                         Email address
                         <input

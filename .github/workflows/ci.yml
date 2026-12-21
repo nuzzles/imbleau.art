@@ -116,7 +116,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        root: [terraform, terraform/test-infra]
+        root: [terraform, terraform/test-infra, terraform/mail]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-terraform

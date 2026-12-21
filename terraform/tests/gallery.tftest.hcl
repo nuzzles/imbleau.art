@@ -73,3 +73,27 @@ run "database_and_email_permissions" {
     error_message = "SES requires mailbox identities with an exact sender and restricted recipient domains."
   }
 }
+
+run "exact_artist_recipient" {
+  command = apply
+  plan_options {
+    target = [aws_iam_role_policy.api]
+  }
+  variables {
+    gallery_artist_email = "example.artist@gmail.com"
+  }
+  assert {
+    condition = (
+      jsondecode(aws_iam_role_policy.api.policy).Statement[4].Condition["ForAllValues:StringLike"]["ses:Recipients"] == ["*@imbleau.art", "*@imbleau.com", var.gallery_artist_email]
+    )
+    error_message = "Only the exact artist mailbox may receive SES mail outside the two domains."
+  }
+}
+
+run "no_gmail_wildcard" {
+  command = plan
+  variables {
+    gallery_artist_email = "*@gmail.com"
+  }
+  expect_failures = [var.gallery_artist_email]
+}

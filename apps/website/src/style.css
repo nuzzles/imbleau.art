@@ -486,10 +486,42 @@ footer nav {
     align-items: start;
     gap: 0;
 }
-footer nav a,
-footer nav button {
+footer nav > a,
+footer nav > button {
     justify-content: space-between;
     width: min(100%, 13rem);
+}
+.email-dialog {
+    width: min(94vw, 450px);
+    font-weight: 400;
+}
+.email-dialog > div {
+    padding: 56px clamp(20px, 4vw, 36px) 36px;
+    max-height: 94dvh;
+    overflow: auto;
+}
+.email-dialog h2 {
+    font-size: 2.25rem;
+}
+.email-dialog p {
+    margin-block: 12px 24px;
+    font-size: 1.125rem;
+    overflow-wrap: anywhere;
+    user-select: all;
+}
+.email-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+.email-actions > * {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 12px;
+    gap: 8px;
+}
+.email-actions button {
+    border: 1px solid var(--line);
 }
 .identity {
     max-width: 20rem;

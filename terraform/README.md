@@ -54,6 +54,9 @@ terraform -chdir=terraform test
 terraform -chdir=terraform/test-infra init -backend=false -input=false -lockfile=readonly
 terraform -chdir=terraform/test-infra validate
 terraform -chdir=terraform/test-infra test
+terraform -chdir=terraform/mail init -backend=false -input=false -lockfile=readonly
+terraform -chdir=terraform/mail validate
+terraform -chdir=terraform/mail test
 ```
 
 ## Gallery service
@@ -90,7 +93,8 @@ secret version. Only the ARN reaches the Lambda configuration. To revoke access,
 increment `artist_key_version` in the relevant environment's tfvars and deploy.
 All users of the old key must reconnect. Never print the secret or store it in Git.
 
-`POST /forgot` accepts any mailbox on exactly `imbleau.art` or `imbleau.com`.
+`POST /forgot`, admin sign-in and the private setup page accept addresses on
+exactly `imbleau.art` or `imbleau.com` plus one optional artist mailbox.
 Every recipient, including forwarding aliases and catch-all destinations, can edit the
 entire gallery in that environment. Review mail routing before deployment. The
 current key and setup instructions are sent as email. The API returns 202 for
@@ -107,7 +111,8 @@ Never log the full SDK error, address or email contents.
 
 The domain owners manage both SES identities and their DKIM records outside
 Terraform. Each deployment checks that `imbleau.art` and `imbleau.com` are
-verified in `us-east-1`. This covers both recipient domains in the SES sandbox.
+verified in `us-east-1`. Direct delivery to an unverified recipient outside these
+domains requires SES production access in that region.
 The Lambda can send only from its own address on `imbleau.art`, with the local
 part `gallery-dev`, `gallery-stg` or `gallery` for production. SES verification
 does not configure incoming mail. Set up MX records and a working mailbox or
@@ -119,7 +124,8 @@ Set the repository secret `GALLERY_INQUIRY_TO` to the receiving mailbox. For
 manual plans, supply `TF_VAR_gallery_inquiry_to` privately. It becomes a sensitive
 Terraform variable and Lambda environment setting and is present in encrypted
 state. Keep state, plans and Lambda configuration private. The site never
-receives the address. SES accepts only the existing family domains as recipients.
+receives the private address. The SES role restricts recipients to the two
+family domains and the optional exact artist address.
 
 Each distribution has a DNS-only admin alias covered by its certificate.
 Use `admin-dev.imbleau.art`, `admin-stg.imbleau.art` and `admin.imbleau.art`
@@ -141,3 +147,42 @@ Both email routes share a 30-second global limit. The sign-in route returns
 Both methods issue eight-hour editing sessions. The admin setup guide at `/mcp`
 requires a session and uses the same email restrictions for key delivery.
 Local development validates addresses without sending mail.
+
+## Artist mail
+
+The [mail stack](mail/) manages one Cloudflare route shared across all environments.
+Website deployments never apply this stack. It uses the separate encrypted
+`art-tfstate-mail` state. Keep the address, plans, state, Lambda settings and
+IAM policy private. Use a separate Cloudflare token with Zone Read, Zone Settings
+Edit, Email Routing Rules Edit and account Email Routing Addresses Edit. Check
+existing MX, SPF and routing rules before enabling mail.
+
+1. Store the single lowercase Gmail address in the repository secret
+   `GALLERY_ARTIST_EMAIL`. Set `TF_VAR_gallery_artist_email` privately to the same
+   value for local Terraform commands. Leave the repository variable
+   `GALLERY_ARTIST_MAIL_ENABLED` unset until forwarding is ready.
+2. **The first apply sends a verification email.** Run it only when the
+   recipient is ready. It leaves DNS unchanged.
+
+    ```sh
+    terraform -chdir=terraform/mail init -backend-config=../backend-configs/mail.hcl -lockfile=readonly
+    terraform -chdir=terraform/mail apply -var=stage=verify
+    ```
+
+3. After the artist follows Cloudflare’s link, run
+   `terraform -chdir=terraform/mail apply -var=stage=forward`. This enables
+   inbound mail, manages MX and SPF records and forwards only the `contact`
+   mailbox at the gallery domain. Keep using `forward` for subsequent applies.
+   Confirm the rule and destination in Cloudflare. This alias can receive
+   editing links and keys under the family domain policy.
+4. Set the repository variable `GALLERY_ARTIST_MAIL_ENABLED` to `true` and
+   [deploy each environment](#release-a-change). The API allows the artist
+   to request sign-in links and keys directly. Inquiries go to the contact
+   alias and Bcc the original private recipient. The website receives only
+   a boolean and shows **Reveal email** in the public footer.
+
+For a local preview, run `VITE_ARTIST_MAIL_ENABLED=true pnpm dev`. Use a test
+mailbox in `GALLERY_ARTIST_EMAIL` for local API checks. The local API never sends email.
+To withdraw access, also remove the forwarding rule and rotate issued keys.
+Disabling the website switch alone leaves domain-based access and existing
+sessions intact.

@@ -61,6 +61,7 @@ type Shared = Arc<App>;
 pub struct App {
     db: db::Database,
     aws: Option<Cloud>,
+    artist_email: Option<String>,
     key: String,
     origin: String,
 }

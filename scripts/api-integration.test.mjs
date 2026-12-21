@@ -11,9 +11,17 @@ const folder = await mkdtemp(join(tmpdir(), "art-test-"))
 const key = randomBytes(32).toString("hex")
 const origin = "http://127.0.0.1:19072"
 const binary = resolve(process.env.CARGO_TARGET_DIR ?? "target", "debug/art_api")
+const artistEmail = "example.artist@gmail.com"
 const api = spawn(binary, [], {
     cwd: folder,
-    env: { ...process.env, HOST: "127.0.0.1", PORT: "19072", HTTPS: "false", SERVICE_API_KEY: key },
+    env: {
+        ...process.env,
+        HOST: "127.0.0.1",
+        PORT: "19072",
+        HTTPS: "false",
+        SERVICE_API_KEY: key,
+        GALLERY_ARTIST_EMAIL: artistEmail,
+    },
     stdio: ["ignore", "pipe", "pipe"],
 })
 let logs = ""
@@ -168,6 +176,9 @@ try {
         assert.equal((await requestSignIn(email + ".example.org")).status, 400)
         assert.equal((await requestSignIn(email, "https://example.org")).status, 403)
     }
+    assert.equal((await requestSignIn(artistEmail.toUpperCase())).status, 202)
+    assert.equal((await requestSignIn("someone.else@gmail.com")).status, 400)
+    await http("POST", "/forgot", { email: artistEmail }, 202, false)
     const link = new URL(await call("open_draft_gallery", { id }))
     assert.equal(link.origin, browser)
     const params = new URLSearchParams(link.hash.slice(1))
@@ -209,7 +220,7 @@ try {
             body: JSON.stringify(body),
         })
         assert.equal(res.status, expected, path)
-        if (res.ok) return res.json()
+        if (res.ok && expected !== 202) return res.json()
     }
     assert.equal(await (await view("/draft/session")).json(), true)
     const guide = await (await view("/draft/setup")).json()
@@ -220,6 +231,8 @@ try {
     assert.match(guide.instructions[3], /add X-API-Key as the name.*choose Restart\.$/)
     assert.ok(!JSON.stringify(guide).includes(key))
     await update("/draft/setup", { email: "visitor@example.org" }, 400)
+    await update("/draft/setup", { email: "someone.else@gmail.com" }, 400)
+    await update("/draft/setup", { email: artistEmail }, 202)
     const readBio = () => http("GET", "/gallery/profile", undefined, 200, false)
     const before = await readBio()
     const profile = await call("get_profile", {})
@@ -437,6 +450,7 @@ try {
         "private-path-marker",
         "query-marker",
         "ignored@example.org",
+        artistEmail,
         inquiry.email,
         inquiry.message,
         id,
