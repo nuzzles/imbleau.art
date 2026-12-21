@@ -1,6 +1,6 @@
 resource "aws_acm_certificate" "site" {
   domain_name               = local.domain_name
-  subject_alternative_names = local.draft_aliases
+  subject_alternative_names = local.admin_aliases
   validation_method         = "DNS"
 
   lifecycle {
@@ -10,7 +10,7 @@ resource "aws_acm_certificate" "site" {
 
 locals {
   validation       = one([for record in aws_acm_certificate.site.domain_validation_options : record if record.domain_name == local.domain_name])
-  draft_validation = one([for record in aws_acm_certificate.site.domain_validation_options : record if record.domain_name == local.draft_host])
+  draft_validation = one([for record in aws_acm_certificate.site.domain_validation_options : record if record.domain_name == local.admin_host])
 }
 
 resource "cloudflare_dns_record" "certificate_validation" {
@@ -24,7 +24,7 @@ resource "cloudflare_dns_record" "certificate_validation" {
 }
 
 resource "cloudflare_dns_record" "draft_validation" {
-  count   = length(local.draft_aliases)
+  count   = length(local.admin_aliases)
   zone_id = data.cloudflare_zone.site.id
   name    = trimsuffix(local.draft_validation.resource_record_name, ".")
   type    = local.draft_validation.resource_record_type

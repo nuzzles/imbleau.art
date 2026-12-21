@@ -1,72 +1,49 @@
-import { createRoot } from "react-dom/client"
 import "@fontsource/allura/latin-400.css"
 import "@fontsource/libre-caslon-display/latin-400.css"
 import "@fontsource-variable/dm-sans"
 import "./style.css"
-import { Portfolio, Notice } from "./components/Portfolio"
-import { SignIn } from "./components/SignIn"
-import { gallery } from "./gallery"
+import { gallery, highlights, heroSources } from "./gallery"
 
 const query = new URLSearchParams(location.search)
 const site = gallery(location.hostname, query.has("draft"))
-const code = query.get("code")
-if (query.has("code")) {
+const fragment = new URLSearchParams(location.hash.slice(1))
+const token = site.draft ? (query.get("code") ?? fragment.get("access")) : null
+if (query.has("code") || fragment.has("access")) {
     query.delete("code")
-    const remaining = query.size ? "?" + query : ""
-    history.replaceState(null, "", location.pathname + remaining + location.hash)
+    history.replaceState(null, "", location.pathname + (query.size ? "?" + query : ""))
 }
 if (location.hash === "#about") history.replaceState(null, "", "/about" + location.search)
-const about = location.pathname === "/about" || location.pathname === "/about/"
-if (about) {
-    document.title = "About the artist · Roselynn Imbleau"
-    document
-        .querySelector('meta[name="description"]')
-        ?.setAttribute(
-            "content",
-            "Meet Roselynn Imbleau, painter, children’s book illustrator and pastel workshop teacher, and learn about her practice, Coalesced Play."
-        )
-}
-const fragment = new URLSearchParams(location.hash.slice(1))
+const route = location.pathname.replace(/\/$/, "")
+const about = route === "/about"
+const setup = site.draft && route === "/mcp"
 if (site.draft) {
-    history.replaceState(null, "", location.pathname + location.search)
-    if (!about) document.title = "Private gallery · Roselynn Imbleau"
-    const meta = document.createElement("meta")
-    meta.name = "robots"
-    meta.content = "noindex, nofollow, noarchive"
-    document.head.append(meta)
-    window.addEventListener("hashchange", () => {
-        if (location.hash.startsWith("#access=")) location.reload()
-    })
+    document.title = (setup ? "MCP setup" : about ? "About preview" : "Gallery admin") + " · RoseLynn Imbleau"
     window.addEventListener("pageshow", (event) => {
         if (event.persisted) location.reload()
     })
+    window.addEventListener("hashchange", () => {
+        if (location.hash.startsWith("#access=")) location.reload()
+    })
 }
-const root = createRoot(document.getElementById("root")!)
-if (about && !site.draft) {
-    root.render(<Portfolio site={site} works={[]} about />)
-} else {
-    root.render(<Notice state="loading" />)
-    const token = site.draft ? (code ?? fragment.get("access")) : null
-    const expired = Boolean(token)
-    site.load(token)
-        .then((works) => {
-            root.render(
-                <Portfolio
-                    site={site}
-                    about={about}
-                    works={works}
-                    initial={site.draft ? fragment.get("painting") : null}
-                />
-            )
-        })
-        .catch((error) => {
-            root.render(
-                site.draft && error.message === "locked" ? (
-                    <SignIn site={site} expired={expired} />
-                ) : (
-                    <Notice state="unavailable" />
-                )
-            )
-        })
-    fragment.delete("access")
+const ui = import("./render")
+async function start() {
+    if (site.draft) await site.authorize(token)
+    const profile = about ? await site.profile() : undefined
+    const guide = setup ? await site.guide() : undefined
+    const works = about || setup ? [] : await site.load(null)
+    // Start the largest image as soon as the catalog arrives, alongside React.
+    if (!site.draft && works.length) {
+        const image = new Image()
+        image.crossOrigin = "anonymous"
+        image.fetchPriority = "high"
+        const hero = heroSources(site, highlights(works)[0])
+        image.sizes = hero.sizes
+        image.srcset = hero.srcSet
+    }
+    const { show } = await ui
+    show({ site, works, about, profile, guide, initial: site.draft ? fragment.get("painting") : null })
 }
+start().catch(async (error) => {
+    const { unavailable } = await ui
+    unavailable(site, site.draft && error.message === "locked", Boolean(token))
+})

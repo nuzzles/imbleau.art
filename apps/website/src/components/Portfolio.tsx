@@ -1,16 +1,39 @@
 import { useLayoutEffect, useRef, useState } from "react"
-import { ArrowLeft, ArrowRight, ArrowUpRight, Globe, Pencil, LockKeyhole, X } from "lucide-react"
-import { highlights, label, status, type Gallery, type Work } from "../gallery"
+import {
+    ArrowLeft,
+    ArrowRight,
+    ArrowUpRight,
+    Globe,
+    Pencil,
+    LockKeyhole,
+    X,
+    Trash2,
+    Expand,
+    RotateCcw,
+    CircleCheck,
+} from "lucide-react"
+import { failure, heroSources, highlights, label, status, type Gallery, type Work } from "../gallery"
 import { observeThumbnail } from "../thumbnails"
 import { Inquiry } from "./Inquiry"
-import { About, Footer, Signature } from "./Artist"
+import { About } from "./About"
+import { Setup } from "./Setup"
+import type { Action, ProfilePreview, SetupGuide } from "../generated/api"
+import { Footer, Signature } from "./Artist"
 
 function Badge({ work }: { work: Work }) {
+    if (work.visibility === "archived")
+        return (
+            <span className="badge deleted">
+                <Trash2 size={16} />
+                Deleted
+            </span>
+        )
     const draft = work.visibility === "draft"
     return (
         <span className={draft ? "badge draft" : "badge"}>
             {draft ? <Pencil size={16} /> : <Globe size={16} />}
             {draft ? "Draft" : "Published"}
+            {work.details.availability === "sold" && <span>· Sold</span>}
         </span>
     )
 }
@@ -33,13 +56,32 @@ export function Notice({ state }: { state: "loading" | "unavailable" }) {
     )
 }
 
-function Painting({ work, site, lazy = false }: { work: Work; site: Gallery; lazy?: boolean }) {
+function Painting({
+    work,
+    site,
+    lazy = false,
+    hero = false,
+}: {
+    work: Work
+    site: Gallery
+    lazy?: boolean
+    hero?: boolean
+}) {
+    if (work.has_photo === false) return <span className="placeholder">No photo yet</span>
     return (
         <img
             ref={lazy ? observeThumbnail : undefined}
-            data-thumbnail={lazy ? site.image(work) : undefined}
+            data-thumbnail={lazy ? site.image(work, true) : undefined}
             src={lazy ? undefined : site.image(work)}
-            alt={work.details.alt_text || work.details.title}
+            {...(hero ? heroSources(site, work) : {})}
+            fetchPriority={hero ? "high" : lazy ? "low" : "auto"}
+            alt={
+                !hero && !lazy
+                    ? work.details.alt_text || work.details.title
+                    : work.details.alt_text !== work.details.title
+                      ? work.details.alt_text || ""
+                      : ""
+            }
             crossOrigin={site.draft ? "use-credentials" : "anonymous"}
         />
     )
@@ -63,18 +105,92 @@ function Arrows({ index, count, move }: { index: number; count: number; move: (d
     )
 }
 
+const actions = {
+    sell: ["Mark as sold", "Show this work as sold and stop purchase inquiries?"],
+    undo_sale: ["Undo sale", "Restore the previous availability for this work?"],
+    delete: [
+        "Delete",
+        "Move this painting to Deleted? It will leave the public gallery. You can restore it as a draft.",
+    ],
+    restore: ["Restore as draft", "Return this painting to Drafts? It will stay private."],
+} as const
+
+function Manage({ work, site, updated }: { work: Work; site: Gallery; updated: (work: Work) => void }) {
+    const [action, setAction] = useState<Action | null>(null)
+    const [busy, setBusy] = useState(false)
+    const [error, setError] = useState("")
+    const options: Action[] =
+        work.visibility === "archived"
+            ? ["restore"]
+            : [work.details.availability === "sold" ? "undo_sale" : "sell", "delete"]
+    return (
+        <div className="manage">
+            {action ? (
+                <>
+                    <p role="status">{actions[action][1]}</p>
+                    <button
+                        className="solid"
+                        disabled={busy}
+                        onClick={async () => {
+                            setBusy(true)
+                            try {
+                                updated(await site.changeStatus({ id: work.id, revision: work.revision!, action }))
+                            } catch (e) {
+                                setError(failure(e))
+                            } finally {
+                                setBusy(false)
+                            }
+                        }}
+                    >
+                        {busy ? "Saving…" : "Yes, " + actions[action][0].toLowerCase()}
+                    </button>
+                    <button
+                        disabled={busy}
+                        onClick={() => {
+                            setAction(null)
+                            setError("")
+                        }}
+                    >
+                        Cancel
+                    </button>
+                </>
+            ) : (
+                options.map((item) => (
+                    <button
+                        key={item}
+                        className={item === "delete" ? "danger" : "solid"}
+                        onClick={() => setAction(item)}
+                    >
+                        {item === "delete" ? (
+                            <Trash2 size={18} />
+                        ) : item === "sell" ? (
+                            <CircleCheck size={18} />
+                        ) : (
+                            <RotateCcw size={18} />
+                        )}
+                        {actions[item][0]}
+                    </button>
+                ))
+            )}
+            {error && <p role="alert">{error}</p>}
+        </div>
+    )
+}
+
 type Overlay = { kind: "view"; work: Work } | { kind: "contact"; work?: Work }
 function Modal({
     overlay,
     site,
     works,
     change,
+    updated,
     close,
 }: {
     overlay: Overlay
     site: Gallery
     works: Work[]
     change: (o: Overlay) => void
+    updated: (work: Work) => void
     close: () => void
 }) {
     const ref = useRef<HTMLDialogElement>(null)
@@ -119,6 +235,9 @@ function Modal({
                             {overlay.work.details.description && <p>{overlay.work.details.description}</p>}
                             <strong>{status(overlay.work)}</strong>
                         </div>
+                        {site.draft && overlay.work.revision && (
+                            <Manage key={overlay.work.id} work={overlay.work} site={site} updated={updated} />
+                        )}
                         {!site.draft && !["sold", "private"].includes(overlay.work.details.availability) && (
                             <button className="solid" onClick={() => change({ kind: "contact", work })}>
                                 Inquire about this work <ArrowUpRight />
@@ -137,32 +256,49 @@ const visibilityOptions = [
     ["all", "All"],
     ["draft", "Drafts"],
     ["published", "Published"],
+    ["sold", "Sold"],
+    ["archived", "Deleted"],
 ] as const
 type VisibilityFilter = (typeof visibilityOptions)[number][0]
 
+function matches(w: Work, value: VisibilityFilter) {
+    if (w.visibility === "archived") return value === "archived"
+    return value === "all" || w.visibility === value || (value === "sold" && w.details.availability === "sold")
+}
 export function Portfolio({
     site,
-    works,
+    works: original,
+    profile,
+    guide,
     initial,
     about = false,
 }: {
     site: Gallery
     works: Work[]
+    profile?: ProfilePreview
+    guide?: SetupGuide
     initial?: string | null
     about?: boolean
 }) {
+    useLayoutEffect(() => {
+        if (location.hash === "#gallery") document.getElementById("gallery")?.scrollIntoView()
+    }, [])
     const suffix = site.localPreview ? "?draft" : ""
     const home = "/" + suffix
     const bio = "/about" + suffix
-    const [visibility, setVisibility] = useState<VisibilityFilter>("all")
-    const visible = visibility === "all" ? works : works.filter((w) => w.visibility === visibility)
+    const [works, setWorks] = useState(original)
+    const [notice, setNotice] = useState("")
     const first = works.find((w) => w.id === initial)
+    const [visibility, setVisibility] = useState<VisibilityFilter>(
+        first?.visibility === "archived" ? "archived" : "all"
+    )
+    const visible = works.filter((w) => matches(w, visibility))
     const [overlay, setOverlay] = useState<Overlay | null>(first ? { kind: "view", work: first } : null)
     const [slide, setSlide] = useState(0)
     const [filter, setFilter] = useState<string | null>(null)
     const [logoutFailed, setLogoutFailed] = useState(false)
-    const featured = highlights(visible)
-    const hero = featured[slide]
+    const featured = highlights(visible.filter((w) => w.has_photo !== false))
+    const hero = featured[slide] || featured[0]
     const collections = [
         ...new Set(visible.flatMap((w) => (w.details.collection ? [w.details.collection] : []))),
     ].sort()
@@ -181,22 +317,25 @@ export function Portfolio({
     }
     return (
         <>
+            <a className="skip" href="#content">
+                Skip to content
+            </a>
             {site.draft && (
                 <aside>
                     <span>
-                        <LockKeyhole size={15} /> Private preview
+                        <LockKeyhole size={15} /> Gallery admin
                     </span>
-                    {!about && works.length > 0 && (
+                    {!about && !guide && works.length > 0 && (
                         <div role="group" aria-label="Publication status" className="visibility">
                             {visibilityOptions.map(([value, name]) => {
-                                const count =
-                                    value === "all" ? works.length : works.filter((w) => w.visibility === value).length
+                                const count = works.filter((w) => matches(w, value)).length
                                 return (
                                     <button
                                         key={value}
-                                        disabled={!count}
+                                        disabled={!count && value !== "all"}
                                         aria-pressed={visibility === value}
                                         onClick={() => {
+                                            setNotice("")
                                             setVisibility(value)
                                             setSlide(0)
                                             setFilter(null)
@@ -217,14 +356,20 @@ export function Portfolio({
             <header>
                 <a id="brand" href={home}>
                     <Signature />
+                    <span className="fine">Fine art</span>
                 </a>
                 <nav aria-label="Main">
-                    <a href={home} aria-current={!about ? "page" : undefined}>
+                    <a href={home} aria-current={!about && !guide ? "page" : undefined}>
                         Gallery
                     </a>
                     <a href={bio} aria-current={about ? "page" : undefined}>
                         About
                     </a>
+                    {site.draft && (
+                        <a aria-current={guide ? "page" : undefined} href={"/mcp" + suffix}>
+                            MCP setup
+                        </a>
+                    )}
                     {!site.draft && (
                         <button onClick={contact}>
                             Contact <ArrowUpRight size={17} />
@@ -232,25 +377,35 @@ export function Portfolio({
                     )}
                 </nav>
             </header>
-            {about ? (
-                <About home={home} />
+            {guide ? (
+                <Setup site={site} guide={guide} />
+            ) : about && profile ? (
+                <About home={home} site={site} initial={profile} />
             ) : (
-                <main id="gallery">
-                    <h1 className="sr-only">Paintings by Roselynn Imbleau</h1>
+                <main id="content">
+                    <h1 className="sr-only">RoseLynn Imbleau - Fine art</h1>
+                    {site.draft && (
+                        <div className="feedback" role="status">
+                            {notice}
+                        </div>
+                    )}
                     {hero && (
                         <section className="hero" aria-label="Featured paintings">
-                            <button
-                                className="feature"
-                                onClick={() => view(hero)}
-                                aria-label={"View " + hero.details.title + (site.draft ? ", " + hero.visibility : "")}
-                            >
-                                {site.draft && <Badge work={hero} />}
-                                <Painting site={site} work={hero} key={hero.id} />
+                            <button className="feature" onClick={() => view(hero)}>
+                                <span className="feature-art">
+                                    {site.draft && <Badge work={hero} />}
+                                    <Painting site={site} work={hero} key={hero.id} hero />
+                                    <span className="expand">
+                                        <Expand size={20} />
+                                        <span className="sr-only">View full painting</span>
+                                    </span>
+                                </span>
                                 <span className="caption" aria-live="polite">
                                     <span className="hero-title">{hero.details.title}</span>
-                                    <span className="medium">{label(hero)}</span>
-                                    <span className="view-link">
-                                        View painting <ArrowUpRight size={18} />
+                                    <span className="medium">
+                                        {label(hero)}
+                                        {label(hero) && <span aria-hidden="true"> · </span>}
+                                        <strong>{status(hero)}</strong>
                                     </span>
                                 </span>
                             </button>
@@ -261,10 +416,12 @@ export function Portfolio({
                             />
                         </section>
                     )}
-                    {visible.length > 1 && (
-                        <section className="works">
+                    {(visible.length > 1 || (site.draft && visible.length > 0)) && (
+                        <section id="gallery" className="works">
                             <div className="heading">
-                                <h2>Paintings</h2>
+                                <h2>
+                                    Paintings <span className="total">{shown.length}</span>
+                                </h2>
                                 {collections.length > 0 && (
                                     <div className="filters" role="group" aria-label="Collections">
                                         {[null, ...collections].map((c) => (
@@ -285,20 +442,21 @@ export function Portfolio({
                                         {site.draft && <Badge work={work} />}
                                         <Painting work={work} site={site} lazy />
                                         <span className="title">{work.details.title}</span>
-                                        <span className="sub">{label(work) || status(work)}</span>
+                                        {label(work) && <span className="sub">{label(work)}</span>}
+                                        <span className="price">{status(work)}</span>
                                     </button>
                                 ))}
                             </div>
                             {!shown.length && <p>No paintings in this collection.</p>}
                         </section>
                     )}
-                    {!hero && (
+                    {!visible.length && (
                         <section className="empty">
-                            <h2>{site.draft ? "No paintings to preview" : "The gallery is opening soon"}</h2>
+                            <h2>{site.draft ? "No paintings here" : "The gallery is opening soon"}</h2>
                             <p>
                                 {site.draft
-                                    ? "Add a photo to your first draft to see it here."
-                                    : "For questions about a painting, please get in touch with Roselynn."}
+                                    ? "Choose a different filter or add a painting with Codex."
+                                    : "For questions about a painting, please get in touch with RoseLynn."}
                             </p>
                             {!site.draft && (
                                 <button className="solid" onClick={contact}>
@@ -309,13 +467,34 @@ export function Portfolio({
                     )}
                 </main>
             )}
-            <Footer home={home} about={bio} contact={site.draft ? undefined : contact} />
+            <Footer site={site} home={home} about={bio} contact={site.draft ? undefined : contact} />
             {overlay && (
                 <Modal
                     key={overlay.kind}
                     site={site}
                     overlay={overlay}
                     works={overlay.kind === "view" && shown.includes(overlay.work) ? shown : visible}
+                    updated={(updated) => {
+                        setWorks(works.map((w) => (w.id === updated.id ? updated : w)))
+                        setNotice(
+                            updated.details.title +
+                                " — " +
+                                (updated.visibility === "archived"
+                                    ? "Moved to Deleted"
+                                    : overlay.work?.visibility === "archived"
+                                      ? "Restored as a draft"
+                                      : status(updated))
+                        )
+                        setOverlay(null)
+                        if (!matches(updated, visibility)) {
+                            setVisibility("all")
+                            setFilter(null)
+                            setSlide(0)
+                            requestAnimationFrame(() =>
+                                document.querySelector<HTMLButtonElement>(".visibility button")?.focus()
+                            )
+                        }
+                    }}
                     change={setOverlay}
                     close={() => setOverlay(null)}
                 />

@@ -33,11 +33,14 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+        env:
+          ART_ENV: ${{ inputs.environment }}
 
       - uses: actions/upload-artifact@v4
         with:
           name: website-${{ inputs.environment }}
           path: apps/website/dist/
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
 
@@ -89,7 +92,7 @@ jobs:
     outputs:
       api_url: ${{ steps.terraform.outputs.api_url }}
       website_url: ${{ steps.terraform.outputs.website_url }}
-      draft_url: ${{ steps.terraform.outputs.draft_url }}
+      admin_url: ${{ steps.terraform.outputs.admin_url }}
     runs-on: ubuntu-24.04
     environment:
       name: ${{ inputs.environment }}
@@ -161,7 +164,7 @@ jobs:
         run: |
           terraform apply -input=false -lock-timeout=5m deployment.tfplan
           echo "api_url=$(terraform output -raw api_url)" >> "$GITHUB_OUTPUT"
-          echo "draft_url=$(terraform output -raw draft_url)" >> "$GITHUB_OUTPUT"
+          echo "admin_url=$(terraform output -raw admin_url)" >> "$GITHUB_OUTPUT"
           echo "website_url=$(terraform output -raw website_url)" >> "$GITHUB_OUTPUT"
           echo "BUCKET=$(terraform output -raw bucket_name)" >> "$GITHUB_ENV"
           echo "DISTRIBUTION=$(terraform output -raw cloudfront_distribution_id)" >> "$GITHUB_ENV"
@@ -244,11 +247,13 @@ jobs:
           aws s3 sync assets "s3://$BUCKET/assets" --only-show-errors \
             --cache-control 'public, max-age=31536000, immutable'
           aws s3 sync . "s3://$BUCKET" --delete --only-show-errors \
-            --exclude index.html --exclude 'assets/*' \
+            --exclude '*.html' --exclude 'assets/*' \
             --cache-control 'public, max-age=0, must-revalidate, s-maxage=86400'
-          aws s3 cp index.html "s3://$BUCKET/index.html" --only-show-errors \
-            --cache-control 'no-cache, no-store, must-revalidate' \
+          for file in admin.html about.html index.html; do
+            aws s3 cp "$file" "s3://$BUCKET/$file" --only-show-errors \
+            --cache-control 'no-cache, no-store, must-revalidate, no-transform' \
             --content-type 'text/html; charset=utf-8'
+          done
 
       - name: Invalidate CloudFront
         run: |
@@ -300,12 +305,15 @@ jobs:
           test "$status" = 401
           curl -fsS "$API_URL/gallery" | jq -e 'all(.[]; .visibility == "published" and .details.availability != "private")'
 
-      - name: Verify private preview
+      - name: Verify admin and public metadata
         if: matrix.site == 'website'
         env:
-          DRAFT_URL: ${{ needs.deploy.outputs.draft_url }}
+          ADMIN_URL: ${{ needs.deploy.outputs.admin_url }}
         run: |
-          draft="$DRAFT_URL"
-          curl -fsSI --retry 12 --retry-all-errors --retry-delay 5 "$draft/" | grep -i '^x-robots-tag: noindex'
-          curl -fsS "$draft/robots.txt" | grep -Fx 'Disallow: /'
-          test "$(curl -sS -H "Origin: $draft" -o /dev/null -w '%{http_code}' "$API_URL/draft")" = 401
+          admin="$ADMIN_URL"
+          curl -fsSI --retry 12 --retry-all-errors --retry-delay 5 "$admin/" | grep -i '^x-robots-tag: noindex'
+          curl -fsS "$admin/robots.txt" | grep -Fx 'Disallow: /'
+          test "$(curl -sS -H "Origin: $admin" -o /dev/null -w '%{http_code}' "$API_URL/draft")" = 401
+          curl -fsS "$admin/mcp" | grep -q 'noindex'
+          curl -fsS "$WEBSITE_URL/about" | grep -q 'https://imbleau.art/about'
+          curl -fsS "$WEBSITE_URL/.well-known/ai-catalog.json" | jq -e '.entries | length > 0'

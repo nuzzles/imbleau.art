@@ -19,14 +19,32 @@ pub struct Work {
     id: String,
     details: Details,
     visibility: Visibility,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    revision: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    has_photo: Option<bool>,
 }
 
 impl From<Painting> for Work {
     fn from(p: Painting) -> Self {
         Self {
+            revision: None,
+            has_photo: None,
             id: p.id,
             details: p.details,
             visibility: p.visibility,
+        }
+    }
+}
+
+impl Work {
+    pub fn admin(p: Painting) -> Self {
+        let revision = Some(p.revision);
+        let has_photo = Some(p.photo_id.is_some());
+        Self {
+            revision,
+            has_photo,
+            ..p.into()
         }
     }
 }
@@ -38,14 +56,14 @@ pub enum Audience {
 
 impl Audience {
     pub fn includes(&self, p: &Painting) -> bool {
-        p.photo_id.is_some()
-            && match self {
-                Self::Public => {
-                    p.visibility == Visibility::Published
-                        && p.details.availability != Availability::Private
-                }
-                Self::Artist => p.visibility != Visibility::Archived,
+        match self {
+            Self::Public => {
+                p.photo_id.is_some()
+                    && p.visibility == Visibility::Published
+                    && p.details.availability != Availability::Private
             }
+            Self::Artist => true,
+        }
     }
 }
 
@@ -70,7 +88,10 @@ impl Audience {
                 after: batch.last().map(|p| p.id.clone()),
             };
             for p in batch.into_iter().filter(|p| self.includes(p)) {
-                works.push(Work::from(p));
+                works.push(match self {
+                    Self::Artist => Work::admin(p),
+                    Self::Public => Work::from(p),
+                });
                 if works.len() == 50 {
                     return Ok(Json(works));
                 }
@@ -94,15 +115,25 @@ pub async fn work(State(app): State<Shared>, Path(id): Path<String>) -> Result<J
     Ok(Json(Work::from(painting)))
 }
 
+#[derive(Deserialize)]
+pub struct ImageSize {
+    #[serde(default)]
+    thumbnail: bool,
+}
+
 /// Display the published JPEG without camera metadata.
 #[utoipa::path(get, path="/gallery/{id}/preview", operation_id="gallery_image", tag="Gallery",
-    params(("id"=String,Path,description="Published painting ID")),
+    params(("id"=String,Path,description="Published painting ID"),("thumbnail"=Option<bool>,Query,description="Resize for the gallery grid")),
     responses((status=200,body=inline(crate::ImageBytes),content_type="image/jpeg",description="Display copy"),(status=404,description="Work unavailable")))]
-pub async fn image(State(app): State<Shared>, Path(id): Path<String>) -> Result<Response> {
-    Audience::Public.image(app, id).await
+pub async fn image(
+    State(app): State<Shared>,
+    Path(id): Path<String>,
+    Query(size): Query<ImageSize>,
+) -> Result<Response> {
+    Audience::Public.image(app, id, size).await
 }
 impl Audience {
-    pub async fn image(&self, app: Shared, id: String) -> Result<Response> {
+    pub async fn image(&self, app: Shared, id: String, size: ImageSize) -> Result<Response> {
         let p = app.get(&id).await?;
         if !self.includes(&p) {
             return Err(Error::Missing);
@@ -113,7 +144,11 @@ impl Audience {
                 ("content-type", "image/jpeg"),
                 ("cache-control", "private, max-age=60"),
             ],
-            jpeg,
+            if size.thumbnail {
+                crate::photos::thumbnail(jpeg)?
+            } else {
+                jpeg
+            },
         )
             .into_response())
     }
@@ -187,7 +222,7 @@ pub async fn inquire(State(app): State<Shared>, Json(input): Json<Inquiry>) -> R
     let work = match input.painting_id {
         Some(id) => {
             let p = app.get(&id).await?;
-            if !Audience::Public.includes(&p) {
+            if !Audience::Public.includes(&p) || p.details.availability == Availability::Sold {
                 return Err(Error::Missing);
             }
             format!("{} ({id})", p.details.title)

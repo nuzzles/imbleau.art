@@ -60,7 +60,7 @@ resource "aws_apigatewayv2_route" "preview" {
 }
 
 resource "aws_apigatewayv2_route" "draft_preview" {
-  count     = length(local.draft_aliases)
+  count     = length(local.admin_aliases)
   api_id    = aws_apigatewayv2_api.api.id
   route_key = "GET /draft/{id}/preview"
   target    = "integrations/${aws_apigatewayv2_integration.api.id}"

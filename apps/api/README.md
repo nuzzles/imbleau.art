@@ -3,7 +3,8 @@
 The Axum Lambda serves the HTTP API and a stateless Streamable HTTP MCP server.
 Both use the same artist key and painting operations. The public website shows only
 published paintings with a display image and non-private availability. Each private
-mirror also shows drafts with photos. Archived work and originals stay private.
+admin site shows drafts, including works without photos. Deleted works have their
+own filter. Originals stay private.
 
 ## Explore the API
 
@@ -58,18 +59,20 @@ Try “Use the new photo in my gallery folder to start a draft. Ask me for the t
 size, medium and price. Show me the draft before publishing.” The adapter encodes the
 photo locally. Direct HTTP MCP clients must supply the file as base64 themselves.
 
-## Private preview
+## Gallery admin
 
-| Environment | Private gallery               |
+| Environment | Gallery admin                 |
 | ----------- | ----------------------------- |
-| Dev         | https://draft-dev.imbleau.art |
-| Staging     | https://draft-stg.imbleau.art |
-| Production  | https://draft.imbleau.art     |
+| Dev         | https://admin-dev.imbleau.art |
+| Staging     | https://admin-stg.imbleau.art |
+| Production  | https://admin.imbleau.art     |
 
 Open the gallery, enter an address on exactly `imbleau.com` or `imbleau.art`
 and choose **Email me a sign-in link**. Open the email on the device you want
 to use. The link works once and expires in 15 minutes. Keep it private. Anyone
-with the unused link can view the paintings. The sign-in email contains no editing key.
+with the unused link can edit paintings and the About page. The sign-in email contains
+no API key. Both email and MCP links issue the same editing session. Older read-only
+sessions and unused links are invalid after the switch to admin hosts.
 
 Alternatively configure the desktop helper with the matching environment’s key
 and ask “Open my draft gallery.” The helper calls the API-key-protected
@@ -79,11 +82,17 @@ two minutes. This workflow does not send email.
 
 The browser removes the email query code or MCP fragment before exchanging
 it with `POST /draft/session`. An eight-hour Secure, HttpOnly, SameSite=Strict
-cookie authorizes `GET /draft` and `GET /draft/{id}/preview`. The API verifies
-the draft origin and session on every read. DSQL stores digests and expiration
-times for access. Sign out to revoke the session. Preview access cannot edit
-paintings or call MCP. The independent `/forgot` route remains for initial key
-setup and recovery.
+cookie authorizes the admin routes. The API verifies the admin origin and session
+for every protected request. DSQL stores digests and expiration times. Sign out to
+revoke the session. The browser session cannot call MCP or read the gallery key.
+The private `/mcp` page explains Codex Desktop setup and offers to send the key by
+email to an eligible mailbox. The independent `/forgot` API remains available.
+
+Choose a painting to mark it sold or undo a sale. Sold works keep their publication
+state. Deleting archives a painting and removes it from the public site. Restoring
+always returns it to Drafts. On About, save and preview the portrait, headline and
+summary together. Publish or discard the draft after review. Concurrent changes
+return 409. Refresh before editing again.
 
 For local preview use `pnpm dev` at `http://localhost:5173` and the default
 API port 9000. With `ART_ENV=local`, the tool returns a local link. If using a
@@ -95,7 +104,13 @@ and `VITE_LOCAL_API` for Vite (for example, `http://localhost:19071`).
 | HTTP                                 | MCP tool        | Behavior                                                   |
 | ------------------------------------ | --------------- | ---------------------------------------------------------- |
 | GET / or /health                     |                 | Public liveness                                            |
-| POST /draft/sign-in                  |                 | Request a viewing link from the matching mirror            |
+| POST /draft/sign-in                  |                 | Request an admin link from the matching host               |
+| GET /draft                           |                 | All works with revisions, including deleted works          |
+| POST /draft/status                   | change_status   | Sell, undo a sale, delete or restore                       |
+| GET /draft/profile                   | get_profile     | Current preview and revision                               |
+| POST /draft/profile                  | edit_profile    | Save a private biography draft                             |
+| POST /draft/profile/decision         | decide_profile  | Publish or discard a draft                                 |
+| GET, POST /draft/setup               |                 | Read instructions or request setup email                   |
 | POST /forgot                         |                 | Public setup request with an `email` JSON field            |
 | GET /whoami                          |                 | Test the key without returning it                          |
 | GET /paintings                       | list_paintings  | Page of up to 50. Pass the last ID as `after`              |
@@ -105,6 +120,10 @@ and `VITE_LOCAL_API` for Vite (for example, `http://localhost:19071`).
 | PUT /paintings/{id}/photo/{revision} | attach_photo    | Raw JPEG, PNG or WebP up to 4 MiB. MCP uses `image_base64` |
 | GET /paintings/{id}/photo            | view_photo      | Re-encoded JPEG preview without original metadata          |
 
+Public visitors can read the published biography at `GET /gallery/profile`.
+When `has_portrait` is true, use `GET /gallery/profile/portrait`. Otherwise the
+website displays the default portrait. The admin preview uses `GET /draft/profile/portrait`.
+
 Public visitors can page through `GET /gallery`, read one published work at
 `GET /gallery/{id}`, load a JPEG from
 `GET /gallery/{id}/preview` and send `name`, `email`, `message` and an optional
@@ -112,7 +131,7 @@ published `painting_id` to `POST /gallery/inquiries`. SES uses a fixed destinati
 and the visitor’s validated address as Reply-To. Local mode sends nothing.
 
 The public detail and image routes return 404 for missing, draft, private or
-archived works. Only the protected `/paintings` routes expose revision and photo IDs.
+archived works. Only authenticated clients see revisions and only artist key holders see photo IDs.
 Regenerate the [website bindings](../../CONTRIBUTING.md#website-api-bindings)
 when changing the API contract.
 

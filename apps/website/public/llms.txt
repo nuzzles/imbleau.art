@@ -1,0 +1,15 @@
+# RoseLynn Imbleau - Fine art
+
+> Original paintings, availability and artist biography. All prices are in US dollars. Ask RoseLynn about purchases through the gallery inquiry form.
+
+## Visit
+
+- [Gallery](https://imbleau.art/): Browse paintings by collection and open a work for details.
+- [About the artist](https://imbleau.art/about): Read RoseLynn’s biography.
+
+## Public data
+
+- [Published paintings](https://api.imbleau.art/gallery): JSON, up to 50 works per page. Send the last id as the after query parameter for the next page. Prices are in whole US cents. A missing price does not mean a work is free.
+- [Published biography](https://api.imbleau.art/gallery/profile): Current headline and artist summary.
+
+Use the current catalog for availability. Do not submit inquiries without the visitor’s consent. Artwork copyright belongs to the artist.

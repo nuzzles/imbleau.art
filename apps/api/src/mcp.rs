@@ -1,4 +1,5 @@
-use crate::gallery::Page;
+use crate::gallery::{Page, StatusChange};
+use crate::profile::{ProfileDecision, ProfileEdit};
 use crate::{Change, Details, Error, Painting, Selection, Shared, photos};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use rmcp::{
@@ -61,7 +62,7 @@ fn reply<T: Serialize>(result: crate::Result<T>) -> Reply {
 #[tool_router]
 impl Gallery {
     #[tool(
-        description = "Open the artist’s read-only gallery, optionally at a specific painting. Use when asked to preview drafts. The private one-use link expires in two minutes. Never share or log it.",
+        description = "Open the artist’s gallery admin, optionally at a specific painting. Use when asked to preview drafts. The private one-use link expires in two minutes. Never share or log it.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -70,6 +71,50 @@ impl Gallery {
     )]
     async fn open_draft_gallery(&self, Parameters(preview): Parameters<Preview>) -> Reply {
         reply(crate::draft::link(&self.app, preview.id).await)
+    }
+
+    #[tool(
+        description = "Read the current About preview and revision, including unpublished edits.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_profile(&self) -> Reply {
+        reply(self.app.profile().await)
+    }
+
+    #[tool(
+        description = "Save a private About draft with the supplied headline, summary or portrait. Omitted fields are preserved. Preview in admin before publishing.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn edit_profile(&self, Parameters(edit): Parameters<ProfileEdit>) -> Reply {
+        reply(self.app.edit_profile(edit).await)
+    }
+
+    #[tool(
+        description = "Publish or discard the reviewed About draft only after the artist confirms the action and revision.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn decide_profile(&self, Parameters(input): Parameters<ProfileDecision>) -> Reply {
+        reply(self.app.decide_profile(input).await)
+    }
+
+    #[tool(
+        description = "Mark sold or undo a sale without changing publication. Delete hides a work, restore returns it to drafts. Confirm the action with the artist first.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn change_status(&self, Parameters(change): Parameters<StatusChange>) -> Reply {
+        reply(self.app.change_status(change).await)
     }
 
     #[tool(
@@ -114,7 +159,7 @@ impl Gallery {
     }
 
     #[tool(
-        description = "Update a painting. Use price_usd_cents alone for a price change. Use details for sold/reserved status, title, description or collection. Copy all unchanged details. Change visibility to published, draft or archived only when the artist requests it. Check the revision first.",
+        description = "Update a painting. Use price_usd_cents alone for a price change. Use change_status to mark sold or delete. Use details for reserved status, title, description or collection. Copy all unchanged details. Change visibility to published, draft or archived only when the artist requests it. Check the revision first.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
@@ -189,7 +234,7 @@ pub fn service(app: Shared) -> StreamableHttpService<Gallery, LocalSessionManage
     let config = StreamableHttpServerConfig::default()
         .with_legacy_session_mode(false)
         .with_json_response(true)
-        .with_max_request_body_bytes(photos::MAX * 4 / 3 + 4096)
+        .with_max_request_body_bytes(photos::MAX * 4 / 3 + 32768)
         .with_allowed_hosts([
             "localhost",
             "127.0.0.1",

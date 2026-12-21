@@ -1,4 +1,4 @@
-use crate::{Error, Page, Result, Shared, auth, public};
+use crate::{Error, Page, Result, Shared, auth, gallery::StatusChange, profile, public};
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Path, Query, Request, State},
@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use tower_http::cors::CorsLayer;
 use uuid::Uuid;
 
-const COOKIE: &str = "__Host-gallery_view";
+const COOKIE: &str = "__Host-gallery_admin";
 const SESSION_SECONDS: i64 = 8 * 60 * 60;
 
 pub fn site(app: &Shared) -> Option<&'static str> {
@@ -26,9 +26,9 @@ pub fn site(app: &Shared) -> Option<&'static str> {
 
 fn mirror(api: &str) -> Option<&'static str> {
     match api {
-        "https://api-dev.imbleau.art" => Some("https://draft-dev.imbleau.art"),
-        "https://api-stg.imbleau.art" => Some("https://draft-stg.imbleau.art"),
-        "https://api.imbleau.art" => Some("https://draft.imbleau.art"),
+        "https://api-dev.imbleau.art" => Some("https://admin-dev.imbleau.art"),
+        "https://api-stg.imbleau.art" => Some("https://admin-stg.imbleau.art"),
+        "https://api.imbleau.art" => Some("https://admin.imbleau.art"),
         _ => None,
     }
 }
@@ -41,7 +41,7 @@ fn now() -> Result<i64> {
 }
 
 fn digest(kind: &str, secret: &str) -> String {
-    STANDARD.encode(Sha256::digest(format!("{kind}:{secret}")))
+    STANDARD.encode(Sha256::digest(format!("admin:{kind}:{secret}")))
 }
 
 fn random() -> String {
@@ -80,14 +80,14 @@ pub async fn email_link(app: &Shared, time: i64) -> Result<String> {
 
 pub fn preview_message(link: &str) -> anyhow::Result<aws_sdk_sesv2::types::Message> {
     auth::text_message(
-        "Open your private gallery",
+        "Open your gallery admin",
         format!(
-            "Follow this link to view your paintings and drafts:\n\n{link}\n\nThis link works once and expires in 15 minutes. It gives you read-only access for 8 hours. Keep it private. If you didn’t request it, you can ignore this email."
+            "Follow this link to manage your paintings and About page:\n\n{link}\n\nThis link works once and expires in 15 minutes. It gives you editing access for 8 hours. Keep it private. If you didn’t request it, you can ignore this email."
         ),
     )
 }
 
-/// Send a read-only, single-use preview link to an imbleau.com or imbleau.art mailbox.
+/// Send an admin, single-use preview link to an imbleau.com or imbleau.art mailbox.
 #[utoipa::path(post,path="/draft/sign-in", operation_id="request_draft_link",tag="Drafts",request_body=auth::Recovery,
     responses((status=202,description="Request accepted"),(status=400,description="Use an eligible mailbox"),
               (status=429,description="Please wait before requesting another link"),(status=500,description="Unable to send mail")))]
@@ -123,7 +123,7 @@ fn session_response(secret: &str, age: i64) -> Response {
     (StatusCode::NO_CONTENT, [(header::SET_COOKIE, value)]).into_response()
 }
 
-/// Exchange a single-use email or MCP link for a read-only browser session.
+/// Exchange a single-use email or MCP link for an admin browser session.
 #[utoipa::path(post,path="/draft/session",tag="Drafts",request_body=Handoff,
     responses((status=204,description="Browser signed in"),(status=401,description="Expired or consumed link")))]
 async fn exchange(State(app): State<Shared>, Json(input): Json<Handoff>) -> Result<Response> {
@@ -143,7 +143,7 @@ async fn exchange(State(app): State<Shared>, Json(input): Json<Handoff>) -> Resu
     Ok(session_response(&secret, SESSION_SECONDS))
 }
 
-/// Revoke the current read-only session.
+/// Revoke the current admin session.
 #[utoipa::path(post,path="/draft/logout",tag="Drafts",security(("draft_view"=[])),
     responses((status=204,description="Signed out")))]
 async fn logout(State(app): State<Shared>, headers: HeaderMap) -> Result<Response> {
@@ -155,19 +155,74 @@ async fn logout(State(app): State<Shared>, headers: HeaderMap) -> Result<Respons
     Ok(session_response("", 0))
 }
 
-async fn authorize(State(app): State<Shared>, req: Request, next: Next) -> Result<Response> {
-    if let Some(value) = cookie(req.headers())
+/// Check whether to show the admin sign-in form without triggering a failed catalog request.
+#[utoipa::path(get,path="/draft/session",tag="Drafts",responses((status=200,body=bool,description="Active admin session")))]
+async fn signed_in(State(app): State<Shared>, headers: HeaderMap) -> Result<Json<bool>> {
+    Ok(Json(valid_session(&app, &headers).await?))
+}
+
+async fn valid_session(app: &Shared, headers: &HeaderMap) -> Result<bool> {
+    if let Some(value) = cookie(headers)
         && app
             .db
             .check_access(&digest("session", value), now()?)
             .await?
     {
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+async fn authorize(State(app): State<Shared>, req: Request, next: Next) -> Result<Response> {
+    if valid_session(&app, req.headers()).await? {
         return Ok(next.run(req).await);
     }
     Ok(StatusCode::UNAUTHORIZED.into_response())
 }
 
-/// Browse drafts and published works with photos.
+#[derive(serde::Serialize, utoipa::ToSchema)]
+pub struct SetupGuide {
+    endpoint: String,
+    instructions: Vec<String>,
+}
+
+/// Return the Codex Desktop guide for this gallery. Keys only travel via email.
+#[utoipa::path(get,path="/draft/setup",tag="Drafts",security(("draft_view"=[])),responses((status=200,body=SetupGuide,description="Private setup instructions")))]
+async fn setup_guide(State(app): State<Shared>) -> Json<SetupGuide> {
+    Json(SetupGuide {
+        endpoint: format!("{}/mcp", app.origin),
+        instructions: vec![
+            "Install the desktop app and sign in with your own ChatGPT account. Open Settings and look for MCP servers. If you use a managed workspace, check that your administrator allows custom servers.".into(),
+            "Use your gallery key from the setup email. If you need a copy, request one below. It can edit every painting in this gallery. Keep it out of chats and screenshots.".into(),
+            "In Settings, choose MCP servers, then Add server. Name it Gallery, choose Streamable HTTP and paste the server URL below.".into(),
+            "Under Headers, add X-API-Key as the name. Paste only the key from the email as its value. Save the server and choose Restart. Keep tool approvals enabled.".into(),
+            "Start a new local conversation. Type /mcp to check that Gallery is connected. Then try the request below. Review the result before approving changes or publishing.".into(),
+        ],
+    })
+}
+
+#[utoipa::path(post,path="/draft/setup",tag="Drafts",security(("draft_view"=[])),request_body=auth::Recovery,responses((status=202,description="Accepted"),(status=400,description="Ineligible address"),(status=429,description="Please wait")))]
+async fn email_setup(
+    State(app): State<Shared>,
+    Json(input): Json<auth::Recovery>,
+) -> Result<StatusCode> {
+    let email = input
+        .address()
+        .ok_or(Error::Bad("Use a gallery email address"))?;
+    auth::deliver(&app, &email, auth::Mail::Setup).await
+}
+
+/// Mark a painting sold, undo a sale, move it to Deleted or restore it as a draft.
+#[utoipa::path(post,path="/draft/status",tag="Drafts",security(("draft_view"=[])),request_body=StatusChange,
+    responses((status=200,body=public::Work,description="Updated work"),(status=409,description="Stale revision")))]
+async fn change_status(
+    State(app): State<Shared>,
+    Json(change): Json<StatusChange>,
+) -> Result<Json<public::Work>> {
+    Ok(Json(public::Work::admin(app.change_status(change).await?)))
+}
+
+/// Browse all works including drafts and deleted paintings.
 #[utoipa::path(get,path="/draft", operation_id="draft_catalog",tag="Drafts",security(("draft_view"=[])),
     params(("after"=Option<String>,Query,description="Last painting ID")),
     responses((status=200,body=[public::Work],description="Artist preview"),(status=401,description="Sign in by email or MCP")))]
@@ -180,10 +235,14 @@ async fn catalog(
 
 /// Read a draft display copy.
 #[utoipa::path(get,path="/draft/{id}/preview", operation_id="draft_image",tag="Drafts",security(("draft_view"=[])),
-    params(("id"=String,Path,description="Painting ID")),
+    params(("id"=String,Path,description="Painting ID"),("thumbnail"=Option<bool>,Query,description="Resize for the gallery grid")),
     responses((status=200,body=inline(crate::ImageBytes),content_type="image/jpeg",description="Display copy"),(status=401,description="Sign in by email or MCP")))]
-async fn image(State(app): State<Shared>, Path(id): Path<String>) -> Result<Response> {
-    public::Audience::Artist.image(app, id).await
+async fn image(
+    State(app): State<Shared>,
+    Path(id): Path<String>,
+    Query(size): Query<public::ImageSize>,
+) -> Result<Response> {
+    public::Audience::Artist.image(app, id, size).await
 }
 
 pub fn routes(app: &Shared) -> Router<Shared> {
@@ -191,11 +250,21 @@ pub fn routes(app: &Shared) -> Router<Shared> {
         return Router::new();
     };
     Router::new()
+        .route(
+            "/draft/profile",
+            get(profile::admin_profile)
+                .post(profile::save_profile)
+                .layer(DefaultBodyLimit::max(crate::photos::MAX * 4 / 3 + 32768)),
+        )
+        .route("/draft/profile/portrait", get(profile::admin_portrait))
+        .route("/draft/profile/decision", post(profile::decide_profile))
+        .route("/draft/setup", get(setup_guide).post(email_setup))
+        .route("/draft/status", post(change_status))
         .route("/draft", get(catalog))
         .route("/draft/{id}/preview", get(image))
         .route_layer(middleware::from_fn_with_state(app.clone(), authorize))
         .route("/draft/sign-in", post(sign_in))
-        .route("/draft/session", post(exchange))
+        .route("/draft/session", get(signed_in).post(exchange))
         .route("/draft/logout", post(logout))
         .layer(DefaultBodyLimit::max(1024))
         .layer(middleware::from_fn(
@@ -239,7 +308,7 @@ mod tests {
             let origin = format!("https://api{suffix}.imbleau.art");
             assert_eq!(
                 mirror(&origin).unwrap(),
-                format!("https://draft{suffix}.imbleau.art")
+                format!("https://admin{suffix}.imbleau.art")
             );
         }
         assert_eq!(mirror("https://example.org"), None);

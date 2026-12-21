@@ -1,5 +1,5 @@
-import { ArrowRight, ArrowUp, ArrowUpRight, ExternalLink } from "lucide-react"
-import portrait from "../roselynn.jpg"
+import { ArrowUp, ArrowUpRight, ExternalLink } from "lucide-react"
+import type { Gallery } from "../gallery"
 
 const socials = [
     ["Instagram", "https://www.instagram.com/roselynn_imbleau_fineart/"],
@@ -8,43 +8,27 @@ const socials = [
 ]
 
 export function Signature() {
-    return <span className="signature">Roselynn Imbleau</span>
+    return <span className="signature">RoseLynn Imbleau</span>
 }
 
-export function About({ home }: { home: string }) {
-    return (
-        <main className="about">
-            <img src={portrait} alt="Roselynn Imbleau" width={258} height={300} />
-            <div>
-                <h1>About the artist</h1>
-                <p>
-                    Roselynn Imbleau is a painter, children’s book illustrator and pastel workshop teacher. She holds an
-                    MFA in Visual Arts from Jacksonville University.
-                </p>
-                <p>
-                    Roselynn calls her practice “Coalesced Play.” Working from observation and memory, she moves between
-                    landscape and abstraction, looking for a sense of stillness in the act of painting.
-                </p>
-                <p>
-                    Her work has appeared at the Alexander Brest Gallery, in Elder Gallery’s juried exhibition{" "}
-                    <em>Carolinas Got Art</em>, and at art fairs in Miami, New York, San Diego and Santa&nbsp;Fe.
-                </p>
-                <a href={home}>
-                    View paintings <ArrowRight size={20} />
-                </a>
-            </div>
-        </main>
-    )
-}
-
-export function Footer({ home, about, contact }: { home: string; about: string; contact?: () => void }) {
+export function Footer({
+    home,
+    about,
+    contact,
+    site,
+}: {
+    home: string
+    about: string
+    contact?: () => void
+    site: Gallery
+}) {
     return (
         <footer>
             <div className="identity">
                 <a href={home}>
                     <Signature />
                 </a>
-                <p>© {new Date().getFullYear()} Roselynn Imbleau. All rights reserved.</p>
+                <p>© {new Date().getFullYear()} RoseLynn Imbleau. All rights reserved.</p>
                 <button
                     className="to-top"
                     onClick={() => {
@@ -58,8 +42,15 @@ export function Footer({ home, about, contact }: { home: string; about: string; 
             <nav aria-label="Footer">
                 <a href={home}>Gallery</a>
                 <a href={about}>About</a>
+                {site.draft ? (
+                    <a href={site.localPreview ? "/mcp?draft" : "/mcp"}>MCP setup</a>
+                ) : (
+                    <a href={site.adminUrl}>
+                        Admin <ArrowUpRight size={17} />
+                    </a>
+                )}
                 {contact && (
-                    <button onClick={contact} aria-label="Contact Roselynn">
+                    <button onClick={contact} aria-label="Contact RoseLynn">
                         Contact <ArrowUpRight size={17} />
                     </button>
                 )}

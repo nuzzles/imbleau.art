@@ -37,6 +37,23 @@ fn preview(input: &[u8]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+// Only decode a bounded, metadata-free JPEG previously created by preview().
+pub fn thumbnail(jpeg: Vec<u8>) -> Result<Vec<u8>> {
+    let reader = ImageReader::with_format(Cursor::new(&jpeg), image::ImageFormat::Jpeg);
+    let (width, height) = reader.into_dimensions().map_err(|_| Error::Internal)?;
+    if width.max(height) <= 720 {
+        return Ok(jpeg);
+    }
+    let image = image::load_from_memory_with_format(&jpeg, image::ImageFormat::Jpeg)
+        .map_err(|_| Error::Internal)?
+        .thumbnail(720, 720);
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 84)
+        .encode_image(&image)
+        .map_err(|_| Error::Internal)?;
+    Ok(out)
+}
+
 impl App {
     pub async fn preview_bytes(&self, id: &str) -> Result<Vec<u8>> {
         let photo = self.get(id).await?.photo_id.ok_or(Error::Missing)?;
@@ -77,6 +94,11 @@ impl App {
                 "Move the painting to draft before changing its photo",
             ));
         }
+        p.photo_id = Some(self.store_photo(bytes).await?);
+        self.save(p).await
+    }
+
+    pub(crate) async fn store_photo(&self, bytes: Vec<u8>) -> Result<String> {
         if bytes.len() > MAX {
             return Err(INVALID);
         }
@@ -107,8 +129,7 @@ impl App {
                     .map_err(|_| Error::Internal)?;
             }
         }
-        p.photo_id = Some(photo_id);
-        self.save(p).await
+        Ok(photo_id)
     }
 }
 

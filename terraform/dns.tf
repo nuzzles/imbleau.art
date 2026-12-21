@@ -15,9 +15,9 @@ resource "cloudflare_dns_record" "site" {
 }
 
 resource "cloudflare_dns_record" "draft" {
-  count   = length(local.draft_aliases)
+  count   = length(local.admin_aliases)
   zone_id = data.cloudflare_zone.site.id
-  name    = local.draft_host
+  name    = local.admin_host
   type    = "CNAME"
   content = aws_cloudfront_distribution.site.domain_name
   ttl     = 60

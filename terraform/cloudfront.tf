@@ -85,14 +85,13 @@ resource "aws_cloudfront_response_headers_policy" "site" {
 # Production shares one distribution between the public site and the mirror.
 # Decide per viewer so the public host never caches the mirror's crawler policy.
 resource "aws_cloudfront_function" "mirror_request" {
-  count   = var.environment == "prod" ? 1 : 0
-  name    = "imbleau-art-prod-mirror-request"
+  name    = "imbleau-art-${var.environment}-mirror-request"
   runtime = "cloudfront-js-2.0"
   publish = true
   code    = <<-JS
     function handler(event) {
       var request = event.request;
-      if (request.headers.host.value === "${local.draft_host}") {
+      if (request.headers.host.value === "${local.admin_host}") {
         if (request.uri === "/robots.txt") {
           return {
             statusCode: 200,
@@ -103,7 +102,9 @@ resource "aws_cloudfront_function" "mirror_request" {
             body: "User-agent: *\nDisallow: /\n"
           };
         }
-        if (request.uri === "/about" || request.uri === "/about/") request.uri = "/index.html";
+        if (["/", "/index.html", "/about", "/about/", "/mcp", "/mcp/"].indexOf(request.uri) >= 0) request.uri = "/admin.html";
+      } else if (request.uri === "/about" || request.uri === "/about/") {
+        request.uri = "/about.html";
       }
       return request;
     }
@@ -118,7 +119,7 @@ resource "aws_cloudfront_function" "mirror_response" {
   code    = <<-JS
     function handler(event) {
       var response = event.response;
-      if (event.request.headers.host.value === "${local.draft_host}") {
+      if (event.request.headers.host.value === "${local.admin_host}") {
         response.headers["x-robots-tag"] = {value: "noindex, nofollow, noarchive"};
       }
       return response;
@@ -131,7 +132,7 @@ resource "aws_cloudfront_distribution" "site" {
   is_ipv6_enabled     = true
   comment             = "${upper(var.environment)} - imbleau.art"
   default_root_object = "index.html"
-  aliases             = concat([local.domain_name], local.draft_aliases)
+  aliases             = concat([local.domain_name], local.admin_aliases)
   price_class         = "PriceClass_All"
   wait_for_deployment = true
 
@@ -150,14 +151,15 @@ resource "aws_cloudfront_distribution" "site" {
     viewer_protocol_policy     = "redirect-to-https"
     compress                   = true
 
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.mirror_request.arn
+    }
     dynamic "function_association" {
-      for_each = var.environment == "prod" ? {
-        viewer-request  = aws_cloudfront_function.mirror_request[0].arn
-        viewer-response = aws_cloudfront_function.mirror_response[0].arn
-      } : {}
+      for_each = aws_cloudfront_function.mirror_response
       content {
-        event_type   = function_association.key
-        function_arn = function_association.value
+        event_type   = "viewer-response"
+        function_arn = function_association.value.arn
       }
     }
   }

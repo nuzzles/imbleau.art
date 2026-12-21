@@ -5,6 +5,7 @@ mod gallery;
 pub mod logging;
 mod mcp;
 mod photos;
+mod profile;
 mod public;
 pub mod service;
 
@@ -25,10 +26,10 @@ use utoipa_swagger_ui::SwaggerUi;
 
 #[derive(OpenApi)]
 #[openapi(
-    info(title = "imbleau.art Gallery API", description = "Browse published works and send inquiries without a key. Use the artist key to manage paintings and photos. Private previews require a browser session issued through email or MCP."),
-    paths(health, draft::catalog, draft::sign_in, draft::image, draft::exchange, draft::logout, public::catalog, public::work, public::image, public::inquire, whoami, auth::forgot, list, read, create, edit, upload, preview, mcp::service),
+    info(title = "imbleau.art Gallery API", description = "Browse published works and send inquiries without a key. Use the artist key to manage paintings and photos. Gallery administration requires a browser session issued through email or MCP."),
+    paths(health, draft::setup_guide, draft::email_setup, profile::public_profile, profile::public_portrait, profile::admin_profile, profile::admin_portrait, profile::save_profile, profile::decide_profile, draft::change_status, draft::signed_in, draft::catalog, draft::sign_in, draft::image, draft::exchange, draft::logout, public::catalog, public::work, public::image, public::inquire, whoami, auth::forgot, list, read, create, edit, upload, preview, mcp::service),
     modifiers(&SecurityAddon),
-    tags((name = "Service"), (name = "Drafts", description = "Read-only previews through email or MCP"), (name = "Gallery"), (name = "Paintings"), (name = "Photos"), (name = "MCP"))
+    tags((name = "Service"), (name = "Drafts", description = "Gallery administration through email or MCP"), (name = "Gallery"), (name = "Paintings"), (name = "Photos"), (name = "MCP"))
 )]
 pub struct ApiDoc;
 
@@ -41,7 +42,7 @@ impl utoipa::Modify for SecurityAddon {
             .get_or_insert_with(Default::default)
             .add_security_scheme(
                 "draft_view",
-                SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new("__Host-gallery_view"))),
+                SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new("__Host-gallery_admin"))),
             );
         api.components
             .get_or_insert_with(Default::default)
@@ -84,7 +85,7 @@ impl Error {
             Error::Missing => (StatusCode::NOT_FOUND, "Painting not found"),
             Error::Conflict => (
                 StatusCode::CONFLICT,
-                "The painting changed. Read it again before saving.",
+                "This item changed. Read it again before saving.",
             ),
             Error::Internal => (
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -307,6 +308,8 @@ pub fn router(app: App) -> anyhow::Result<Router> {
         _ => "http://localhost:5173",
     };
     let gallery = Router::new()
+        .route("/gallery/profile", get(profile::public_profile))
+        .route("/gallery/profile/portrait", get(profile::public_portrait))
         .route("/gallery", get(public::catalog))
         .route("/gallery/{id}", get(public::work))
         .route("/gallery/{id}/preview", get(public::image))
