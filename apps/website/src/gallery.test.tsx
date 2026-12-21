@@ -125,3 +125,37 @@ test("uses wide features and formats supplied prices and measurements", () => {
     ).toBe("$420.25")
     expect(status(draft)).toBe("Private")
 })
+
+test("moves the biography to About and keeps the shared footer on both pages", () => {
+    const site = gallery("imbleau.art")
+    const home = renderToStaticMarkup(<Portfolio site={site} works={[painting]} />)
+    const about = renderToStaticMarkup(<Portfolio site={site} works={[]} about />)
+    expect(home).not.toMatch(/About the artist|Publication status|class="badge/)
+    expect(home).toContain('href="/about"')
+    expect(about).toContain('href="/about" aria-current="page"')
+    expect(about).toContain("<h1>About the artist</h1>")
+    expect(about).not.toMatch(/opening soon|Featured paintings/)
+    for (const page of [home, about]) {
+        expect(page).toContain("To the top")
+        expect(page).toContain("Contact Roselynn")
+        expect(page).toContain("All rights reserved.")
+        expect(page).toContain("Instagram")
+        expect(page).toContain("Facebook")
+        expect(page).toContain("X (Twitter)")
+    }
+})
+
+test("marks the featured work, every thumbnail and the open preview in the private gallery", () => {
+    const site = gallery("localhost", true)
+    const page = renderToStaticMarkup(<Portfolio site={site} works={[painting, draft]} initial={draft.id} />)
+    expect(page).toContain('aria-label="Publication status"')
+    expect(page).toContain("Drafts 1")
+    expect(page).toContain("Published 1")
+    expect(page.match(/>Draft<\/span>/g)).toHaveLength(2)
+    expect(page.match(/>Published<\/span>/g)).toHaveLength(2)
+    expect(page).toContain('href="/about?draft"')
+    const about = renderToStaticMarkup(<Portfolio site={site} works={[draft]} about />)
+    expect(about).toContain('href="/?draft"')
+    expect(about).toContain("Sign out")
+    expect(about).not.toMatch(/Contact|Publication status|Study/)
+})
