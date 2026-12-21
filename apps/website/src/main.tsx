@@ -2,7 +2,7 @@ import "@fontsource/allura/latin-400.css"
 import "@fontsource/libre-caslon-display/latin-400.css"
 import "@fontsource-variable/dm-sans"
 import "./style.css"
-import { gallery, highlights, heroSources, dailySources } from "./gallery"
+import { gallery, highlights, paintingSources, dailySources } from "./gallery"
 
 const query = new URLSearchParams(location.search)
 const site = gallery(location.hostname, query.has("draft"))
@@ -27,22 +27,27 @@ if (site.draft) {
     })
 }
 const ui = import("./render")
+function prioritize(sources: { sizes: string; srcSet: string }) {
+    const image = new Image()
+    image.crossOrigin = "anonymous"
+    image.fetchPriority = "high"
+    image.sizes = sources.sizes
+    image.srcset = sources.srcSet
+}
 async function start() {
+    // Public image requests check publication independently of the catalog.
+    if (painting && /^[0-9a-f-]{36}$/.test(painting)) prioritize(paintingSources(site, { id: painting }))
     if (site.draft) await site.authorize(token)
     const profile = about ? await site.profile() : undefined
     const guide = setup ? await site.guide() : undefined
     const daily = !site.draft && route === "/today" ? await site.today(query) : undefined
     const works = about || setup || daily ? [] : await site.load(null)
     // Start the largest image as soon as the catalog arrives, alongside React.
-    const selection = daily && typeof daily !== "string" ? daily : null
-    if (selection) document.title = selection.title + " · Painting of the day · " + selection.artist
-    if (selection || (!site.draft && works.length && !painting)) {
-        const image = new Image()
-        image.crossOrigin = "anonymous"
-        image.fetchPriority = "high"
-        const sources = selection ? dailySources(site, selection) : heroSources(site, highlights(works)[0])
-        image.sizes = sources.sizes
-        image.srcset = sources.srcSet
+    if (daily && typeof daily !== "string") {
+        document.title = daily.title + " · Painting of the day · " + daily.artist
+        prioritize(dailySources(site, daily))
+    } else if (!site.draft && works.length && !painting) {
+        prioritize(paintingSources(site, highlights(works)[0], true))
     }
     const { show } = await ui
     show({ site, works, about, profile, guide, daily, initial: site.draft ? fragment.get("painting") : painting })
