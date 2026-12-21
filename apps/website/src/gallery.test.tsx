@@ -368,14 +368,18 @@ test("keeps both painting arrows outside the scrolling viewer on public and admi
     }
 })
 
-test("groups the original imports with 2026 without inventing a date", () => {
+test("groups undated imports by display year until the artist supplies a date", () => {
     const dated = (title: string, painted_on: string) => ({
         ...painting,
         id: title,
         details: { ...painting.details, title, painted_on },
     })
+    const marsh = { ...painting, id: "446763c8-eae4-49c4-adec-aeacf7437357" }
+    const houses = { ...painting, id: "357a2bb5-00c2-425f-92a4-455f11ae650b" }
     const works = [
+        houses,
         painting,
+        marsh,
         dated("First", "2026-01-01"),
         dated("Early", "2024-01-01"),
         dated("Zinc", "2025-01-01"),
@@ -383,16 +387,26 @@ test("groups the original imports with 2026 without inventing a date", () => {
         dated("Aster", "2025-01-01"),
     ]
     const { years, ordered } = archive(works)
-    expect([...years.keys()]).toEqual(["2026", "2025", "2024"])
-    expect(ordered.map((w) => w.details.title)).toEqual(["First", "Harbor", "Aster", "Zinc", "Late", "Early"])
+    expect([...years.keys()]).toEqual(["2026", "2025", "2024", "2023"])
+    expect(ordered.map((w) => w.id)).toEqual([
+        "First",
+        painting.id,
+        "Aster",
+        "Zinc",
+        marsh.id,
+        "Late",
+        "Early",
+        houses.id,
+    ])
     expect(highlights(works).map((w) => w.details.painted_on)).toEqual(
         ordered.slice(0, 5).map((w) => w.details.painted_on)
     )
     const page = renderToStaticMarkup(<Portfolio site={gallery("imbleau.art")} works={works} />)
-    expect(page).toMatch(/href="#year-2026".*href="#year-2025".*href="#year-2024"/)
+    expect(page).toMatch(/href="#year-2026".*href="#year-2025".*href="#year-2024".*href="#year-2023"/)
     expect(page).not.toMatch(/Collections|Add painting|Undated/)
     expect(painting.details.painted_on).toBeUndefined()
-    const corrected = dated(painting.details.title, "2022-12-31")
+    expect(houses.details.painted_on).toBeUndefined()
+    const corrected = { ...houses, details: { ...houses.details, painted_on: "2022-12-31" } }
     expect([...archive([corrected]).years.keys()]).toEqual(["2022"])
 })
 test("saves new dated drafts through the admin session", async () => {

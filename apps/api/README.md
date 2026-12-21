@@ -120,8 +120,9 @@ to the same environment’s private guide.
 
 Choose **Add painting** to save a new private draft with a title, the date
 painted and an optional photo. The gallery lists paintings newest first by
-creation year. The site groups undated Artavita imports under 2026 until the
-artist supplies their actual dates. The API leaves those dates blank.
+creation year. For the original Artavita import, the gallery displays 18 works
+under 2026, three under 2025 and three under 2023. These groups are provisional.
+The API leaves missing dates blank. Entering a date overrides the display year.
 
 Open a painting and choose **Edit painting** to update the details, price in
 US dollars, availability or visibility. Confirm changes to the public gallery.

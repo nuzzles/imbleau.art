@@ -150,10 +150,20 @@ export function paintingSources(site: Gallery, work: Pick<Work, "id">, hero = fa
     }
 }
 
-// The original Artavita imports belong in 2026 until the artist supplies
-// a date. A year alone sorts after all known days of that year.
+// Display years for undated Artavita imports. Use IDs so title edits keep
+// the same grouping. The rest of the import defaults to 2026.
+const importYears = new Map([
+    ["446763c8-eae4-49c4-adec-aeacf7437357", "2025"], // Charleston Marsh
+    ["fd7651e9-9c36-4683-b766-4753abbd5dbd", "2025"], // Kiawah Marsh
+    ["641d9cfa-5968-451d-b0bb-15cd11dee543", "2025"], // Tangerine Marsh Sunset
+    ["357a2bb5-00c2-425f-92a4-455f11ae650b", "2023"], // Blue Houses
+    ["b6a5891a-f0e9-4a93-a08a-f1072cf0dc5b", "2023"], // California Days
+    ["7768a49f-323d-46a2-8e7c-abed067ae228", "2023"], // San Diego
+])
+
 function archiveDate(work: Work) {
-    return work.details.painted_on ?? "2026"
+    // A year alone sorts after all known days of that year.
+    return work.details.painted_on ?? importYears.get(work.id) ?? "2026"
 }
 
 function byDate(a: Work, b: Work) {
