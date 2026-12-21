@@ -36,6 +36,14 @@ serialize per environment. Each run builds the site, applies Terraform, uploads
 hashed assets before HTML, invalidates CloudFront, and checks the deployed HTML
 and JavaScript against the build through the distribution hostname.
 
+CloudFront publishes each changed viewer-request function under a name derived
+from its rendered code. Terraform switches the function associations and path
+behaviors in one distribution update and waits for propagation before removing
+the old functions. This keeps the previous routes working if publication fails.
+Keep `create_before_destroy` on both request functions and `wait_for_deployment`
+on the distribution. The deployment checks that an impossible date on
+`/today.jpg` reaches the API and returns a JSON error without choosing a painting.
+
 The workflows use the repository secrets `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
 and `CLOUDFLARE_API_TOKEN`. AWS needs access to the state and lock objects, site
 buckets, CloudFront and ACM. The Cloudflare token needs Zone Read and DNS Edit

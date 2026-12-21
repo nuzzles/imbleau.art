@@ -84,11 +84,11 @@ resource "aws_cloudfront_response_headers_policy" "site" {
 
 # Production shares one distribution between the public site and the mirror.
 # Decide per viewer so the public host never caches the mirror's crawler policy.
-resource "aws_cloudfront_function" "mirror_request" {
-  name    = "imbleau-art-${var.environment}-mirror-request"
-  runtime = "cloudfront-js-2.0"
-  publish = true
-  code    = <<-JS
+# Publishing new code under an attached name changes live routing before
+# the distribution's cache behaviors switch. Give each request handler a new
+# name when its rendered code changes and keep its predecessor during rollout.
+locals {
+  mirror_request_code = <<-JS
     function handler(event) {
       var request = event.request;
       if (request.headers.host.value === "${local.admin_host}") {
@@ -133,6 +133,17 @@ resource "aws_cloudfront_function" "mirror_request" {
       return request;
     }
   JS
+}
+
+resource "aws_cloudfront_function" "mirror_request" {
+  name    = "imbleau-art-${var.environment}-mirror-request-${substr(sha256(local.mirror_request_code), 0, 12)}"
+  runtime = "cloudfront-js-2.0"
+  publish = true
+  code    = local.mirror_request_code
+
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 resource "aws_cloudfront_function" "mirror_response" {

@@ -13,6 +13,31 @@ run "dev" {
   command = plan
   variables { environment = "dev" }
 
+  override_resource {
+    target          = aws_cloudfront_function.mirror_request
+    override_during = plan
+    values          = { arn = "arn:aws:cloudfront::123456789012:function/default-router" }
+  }
+  override_resource {
+    target          = aws_cloudfront_function.public_image
+    override_during = plan
+    values          = { arn = "arn:aws:cloudfront::123456789012:function/image-router" }
+  }
+
+  assert {
+    condition = (
+      aws_cloudfront_distribution.site.wait_for_deployment &&
+      alltrue([for f in [aws_cloudfront_function.mirror_request, aws_cloudfront_function.public_image] :
+        f.publish && endswith(f.name, "-${substr(sha256(f.code), 0, 12)}")
+      ]) &&
+      one(one(aws_cloudfront_distribution.site.default_cache_behavior).function_association).function_arn == aws_cloudfront_function.mirror_request.arn &&
+      alltrue([for b in aws_cloudfront_distribution.site.ordered_cache_behavior :
+        b.target_origin_id == "public-images" && one(b.function_association).function_arn == aws_cloudfront_function.public_image.arn
+      ])
+    )
+    error_message = "Switch versioned request functions with their matching site and image behaviors and wait for propagation."
+  }
+
   assert {
     condition = (
       strcontains(aws_cloudfront_function.mirror_request.code, "/admin.html") &&

@@ -342,6 +342,12 @@ jobs:
           test "$(curl -sS -o /dev/null -w '%{redirect_url}' "$WEBSITE_URL/today.json")" = "$API_URL/today.json"
           # Empty catalogs are valid. Don't select a daily work just to smoke test.
           test "$(curl -sS -o /dev/null -w '%{http_code}' "$WEBSITE_URL/today.jpg?size=1")" = 400
+          # A valid size reaches the API. An impossible date exercises routing
+          # without assigning a daily painting, even in an empty gallery.
+          status=$(curl -sS --retry 3 -o "$RUNNER_TEMP/daily.json" -w '%{http_code}' \
+            "$WEBSITE_URL/today.jpg?year=2025&month=2&day=29&size=360")
+          test "$status" = 400
+          jq -e '.error | type == "string"' "$RUNNER_TEMP/daily.json"
           id=$(curl -fsS --retry 3 "$API_URL/gallery" | jq -r '.[0].id // empty')
           if [ -n "$id" ]; then
             curl -fsS --retry 3 -D "$RUNNER_TEMP/image.headers" -o /dev/null "$WEBSITE_URL/gallery/$id/preview?thumbnail=true"

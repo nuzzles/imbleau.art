@@ -1,8 +1,16 @@
+locals {
+  public_image_code = file("${path.module}/public-image.js")
+}
+
 resource "aws_cloudfront_function" "public_image" {
-  name    = "imbleau-art-${var.environment}-public-image"
+  name    = "imbleau-art-${var.environment}-public-image-${substr(sha256(local.public_image_code), 0, 12)}"
   runtime = "cloudfront-js-2.0"
   publish = true
-  code    = file("${path.module}/public-image.js")
+  code    = local.public_image_code
+
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 resource "aws_cloudfront_cache_policy" "images" {
