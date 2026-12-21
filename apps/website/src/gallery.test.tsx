@@ -90,6 +90,14 @@ test("exchanges the handoff only on draft and follows the last visible cursor", 
         expect(request.headers.has("X-API-Key")).toBe(false)
     }
 })
+test.each([
+    ["admin-dev.imbleau.art", "https://dev.imbleau.art/"],
+    ["admin-stg.imbleau.art", "https://stg.imbleau.art/"],
+    ["admin.imbleau.art", "https://imbleau.art/"],
+    ["localhost", "/"],
+])("uses the matching public gallery after signing out of %s", (host, destination) => {
+    expect(gallery(host, true).publicUrl).toBe(destination)
+})
 test("shows the sign-in instructions for expired sessions and handles sign-out", async () => {
     const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 401 }))
     vi.stubGlobal("fetch", fetch)
