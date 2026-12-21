@@ -7,10 +7,21 @@ import { Portfolio, Notice } from "./components/Portfolio"
 import { gallery } from "./gallery"
 
 const site = gallery(location.hostname, new URLSearchParams(location.search).has("draft"))
+if (location.hash === "#about") history.replaceState(null, "", "/about" + location.search)
+const about = location.pathname === "/about" || location.pathname === "/about/"
+if (about) {
+    document.title = "About the artist · Roselynn Imbleau"
+    document
+        .querySelector('meta[name="description"]')
+        ?.setAttribute(
+            "content",
+            "Meet Roselynn Imbleau, painter, children’s book illustrator and pastel workshop teacher, and learn about her practice, Coalesced Play."
+        )
+}
 const fragment = new URLSearchParams(location.hash.slice(1))
 if (site.draft) {
     history.replaceState(null, "", location.pathname + location.search)
-    document.title = "Private gallery · Roselynn Imbleau"
+    if (!about) document.title = "Private gallery · Roselynn Imbleau"
     const meta = document.createElement("meta")
     meta.name = "robots"
     meta.content = "noindex, nofollow, noarchive"
@@ -23,12 +34,23 @@ if (site.draft) {
     })
 }
 const root = createRoot(document.getElementById("root")!)
-root.render(<Notice state="loading" />)
-site.load(fragment.get("access"))
-    .then((works) => {
-        root.render(<Portfolio site={site} works={works} initial={site.draft ? fragment.get("painting") : null} />)
-    })
-    .catch((error) => {
-        root.render(<Notice state={error.message === "locked" ? "locked" : "unavailable"} />)
-    })
-fragment.delete("access")
+if (about && !site.draft) {
+    root.render(<Portfolio site={site} works={[]} about />)
+} else {
+    root.render(<Notice state="loading" />)
+    site.load(fragment.get("access"))
+        .then((works) => {
+            root.render(
+                <Portfolio
+                    site={site}
+                    about={about}
+                    works={works}
+                    initial={site.draft ? fragment.get("painting") : null}
+                />
+            )
+        })
+        .catch((error) => {
+            root.render(<Notice state={error.message === "locked" ? "locked" : "unavailable"} />)
+        })
+    fragment.delete("access")
+}

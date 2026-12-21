@@ -29,6 +29,7 @@ export function gallery(host: string, preview = false) {
 
     return {
         draft,
+        localPreview: draft && host === "localhost",
         image: ({ id }: Work) =>
             draft
                 ? client.buildUrl<DraftImageData>({ url: "/draft/{id}/preview", path: { id } })
