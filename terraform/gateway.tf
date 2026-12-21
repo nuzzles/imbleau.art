@@ -66,6 +66,12 @@ resource "aws_apigatewayv2_route" "draft_preview" {
   target    = "integrations/${aws_apigatewayv2_integration.api.id}"
 }
 
+resource "aws_apigatewayv2_route" "draft_sign_in" {
+  api_id    = aws_apigatewayv2_api.api.id
+  route_key = "POST /draft/sign-in"
+  target    = "integrations/${aws_apigatewayv2_integration.api.id}"
+}
+
 resource "aws_apigatewayv2_stage" "api" {
   api_id      = aws_apigatewayv2_api.api.id
   name        = "$default"
@@ -79,6 +85,11 @@ resource "aws_apigatewayv2_stage" "api" {
     route_key              = aws_apigatewayv2_route.preview.route_key
     throttling_burst_limit = 60
     throttling_rate_limit  = 30
+  }
+  route_settings {
+    route_key              = aws_apigatewayv2_route.draft_sign_in.route_key
+    throttling_burst_limit = 3
+    throttling_rate_limit  = 0.1
   }
   dynamic "route_settings" {
     for_each = aws_apigatewayv2_route.draft_preview

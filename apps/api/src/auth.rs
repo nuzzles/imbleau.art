@@ -22,6 +22,13 @@ pub struct Recovery {
     email: String,
 }
 
+impl Recovery {
+    pub fn address(self) -> Option<String> {
+        let email = self.email.trim().to_ascii_lowercase();
+        allowed(&email).then_some(email)
+    }
+}
+
 fn allowed(email: &str) -> bool {
     let Some((local, domain)) = email.split_once('@') else {
         return false;
@@ -47,10 +54,8 @@ fn allowed(email: &str) -> bool {
               (status = 422, description = "Invalid request fields"))
 )]
 pub async fn forgot(State(app): State<Shared>, Json(input): Json<Recovery>) -> StatusCode {
-    let email = input.email.trim().to_ascii_lowercase();
-    if allowed(&email)
-        && let Some(cloud) = &app.aws
-        && send_setup(&app, cloud, &email).await.is_err()
+    if let Some(email) = input.address()
+        && deliver(&app, &email, Mail::Setup).await.is_err()
     {
         tracing::error!("Gallery setup mail failed");
     }
@@ -59,13 +64,12 @@ pub async fn forgot(State(app): State<Shared>, Json(input): Json<Recovery>) -> S
 
 fn setup_message(origin: &str, key: &str) -> anyhow::Result<Message> {
     let message = format!(include_str!("../setup.txt"), origin = origin, key = key);
+    text_message("Set up your imbleau.art gallery", message)
+}
+
+pub fn text_message(subject: &str, message: String) -> anyhow::Result<Message> {
     Ok(Message::builder()
-        .subject(
-            Content::builder()
-                .charset("UTF-8")
-                .data("Set up your imbleau.art gallery")
-                .build()?,
-        )
+        .subject(Content::builder().charset("UTF-8").data(subject).build()?)
         .body(
             Body::builder()
                 .text(Content::builder().charset("UTF-8").data(message).build()?)
@@ -74,16 +78,34 @@ fn setup_message(origin: &str, key: &str) -> anyhow::Result<Message> {
         .build())
 }
 
-async fn send_setup(app: &App, cloud: &Cloud, email: &str) -> anyhow::Result<()> {
-    let content = setup_message(&app.origin, &app.key)?;
+pub enum Mail {
+    Setup,
+    Preview,
+}
+
+pub async fn deliver(app: &Shared, email: &str, mail: Mail) -> Result<StatusCode> {
+    let Some(cloud) = &app.aws else {
+        // Local development must never deliver mail.
+        return Ok(StatusCode::ACCEPTED);
+    };
+    let (kind, claim) = match mail {
+        Mail::Setup => ("setup", email.to_string()),
+        Mail::Preview => ("preview", format!("preview:{email}")),
+    };
     let mut db = app.db.connect().await?;
     let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)?
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| Error::Internal)?
         .as_secs() as i64;
-    if !db::recovery::claim(&mut db, email, now).await? {
-        tracing::info!("Gallery setup mail rate limited");
-        return Ok(());
+    if !db::recovery::claim(&mut db, &claim, now).await? {
+        tracing::info!(kind, "Gallery mail rate limited");
+        return Ok(StatusCode::TOO_MANY_REQUESTS);
     }
+    let content = match mail {
+        Mail::Setup => setup_message(&app.origin, &app.key),
+        Mail::Preview => draft::preview_message(&draft::email_link(app, now).await?),
+    }
+    .map_err(|_| Error::Internal)?;
     let result = cloud
         .ses
         .send_email()
@@ -93,22 +115,24 @@ async fn send_setup(app: &App, cloud: &Cloud, email: &str) -> anyhow::Result<()>
         .send()
         .await;
     match result {
-        Ok(_) => tracing::info!("SES accepted gallery setup mail"),
+        Ok(_) => tracing::info!(kind, "SES accepted gallery mail"),
         Err(error) => {
             // The full SDK error can include the recipient or message contents.
             let status = error.raw_response().map(|r| r.status().as_u16());
             tracing::error!(
+                kind,
                 ses_code = error.code().unwrap_or("unknown"),
                 ses_status = status,
                 "SES submission failed"
             );
             // On a timeout the message may already be in flight.
             if status.is_some_and(|code| (400..500).contains(&code)) {
-                db::recovery::release_rejected(&mut db, email, now).await?;
+                db::recovery::release_rejected(&mut db, &claim, now).await?;
             }
+            return Err(Error::Internal);
         }
     }
-    Ok(())
+    Ok(StatusCode::ACCEPTED)
 }
 
 #[cfg(test)]

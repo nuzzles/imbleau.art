@@ -2,7 +2,7 @@
 
 The Axum Lambda serves the HTTP API and a stateless Streamable HTTP MCP server.
 Both use the same artist key and painting operations. The public website shows only
-published paintings with a display image and non-private availability. The dev
+published paintings with a display image and non-private availability. Each private
 mirror also shows drafts with photos. Archived work and originals stay private.
 
 ## Explore the API
@@ -60,19 +60,30 @@ photo locally. Direct HTTP MCP clients must supply the file as base64 themselves
 
 ## Private preview
 
-Configure the desktop helper with the **dev** key once and ask “Open my draft
-gallery.” The helper calls the API-key-protected `open_draft_gallery` tool and
-opens the browser on this computer. An optional `id` opens one painting.
-Direct HTTP MCP clients get the private link instead. Keep it private. Anyone
-with the unused link can read the gallery. Staging and production have no mirror.
+| Environment | Private gallery               |
+| ----------- | ----------------------------- |
+| Dev         | https://draft-dev.imbleau.art |
+| Staging     | https://draft-stg.imbleau.art |
+| Production  | https://draft.imbleau.art     |
 
-The link expires after two minutes. Its fragment is removed before the browser
-exchanges it with `POST /draft/session`. An eight-hour Secure, HttpOnly,
-SameSite=Strict cookie authorizes `GET /draft` and `GET /draft/{id}/preview`.
-The API verifies the draft origin and the session on every read. Only digests
-and expiration times go into DSQL. Sign out to revoke the session. Preview access
-cannot edit paintings or call MCP. No email is involved. The independent
-`/forgot` route remains for initial key setup and recovery.
+Open the gallery, enter an address on exactly `imbleau.com` or `imbleau.art`
+and choose **Email me a sign-in link**. Open the email on the device you want
+to use. The link works once and expires in 15 minutes. Keep it private. Anyone
+with the unused link can view the paintings. The sign-in email contains no editing key.
+
+Alternatively configure the desktop helper with the matching environment’s key
+and ask “Open my draft gallery.” The helper calls the API-key-protected
+`open_draft_gallery` tool and opens the browser on this computer. An optional
+`id` opens one painting. Direct HTTP MCP clients get a private link valid for
+two minutes. This workflow does not send email.
+
+The browser removes the email query code or MCP fragment before exchanging
+it with `POST /draft/session`. An eight-hour Secure, HttpOnly, SameSite=Strict
+cookie authorizes `GET /draft` and `GET /draft/{id}/preview`. The API verifies
+the draft origin and session on every read. DSQL stores digests and expiration
+times for access. Sign out to revoke the session. Preview access cannot edit
+paintings or call MCP. The independent `/forgot` route remains for initial key
+setup and recovery.
 
 For local preview use `pnpm dev` at `http://localhost:5173` and the default
 API port 9000. With `ART_ENV=local`, the tool returns a local link. If using a
@@ -84,6 +95,7 @@ and `VITE_LOCAL_API` for Vite (for example, `http://localhost:19071`).
 | HTTP                                 | MCP tool        | Behavior                                                   |
 | ------------------------------------ | --------------- | ---------------------------------------------------------- |
 | GET / or /health                     |                 | Public liveness                                            |
+| POST /draft/sign-in                  |                 | Request a viewing link from the matching mirror            |
 | POST /forgot                         |                 | Public setup request with an `email` JSON field            |
 | GET /whoami                          |                 | Test the key without returning it                          |
 | GET /paintings                       | list_paintings  | Page of up to 50. Pass the last ID as `after`              |
@@ -132,7 +144,7 @@ for feature in local aws_lambda; do
   cargo build --workspace --locked --no-default-features --features "$feature"
   cargo test --workspace --locked --no-default-features --features "$feature"
 done
-cargo test --locked -p art_db -- --ignored
+cargo test --locked -p art_db -p art_api -- --ignored
 cargo build --locked -p art_api
 node --test scripts/api-integration.test.mjs
 SERVICE_API_KEY="$(openssl rand -hex 24)" cargo run --locked -p art_api

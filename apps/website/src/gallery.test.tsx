@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, expect, test, vi } from "vitest"
-import { Portfolio, Notice } from "./components/Portfolio"
+import { SignIn } from "./components/SignIn"
+import { Portfolio } from "./components/Portfolio"
 import { gallery, highlights, label, status, type Work } from "./gallery"
 
 const painting: Work = {
@@ -38,16 +39,18 @@ test("public gallery provides contact and an uncropped detail view", () => {
     expect(renderToStaticMarkup(<Portfolio site={site} works={[]} />)).toContain("opening soon")
 })
 test("private gallery includes drafts, omits inquiries and never asks for the key", () => {
-    const site = gallery("draft.imbleau.art")
+    const site = gallery("draft-dev.imbleau.art")
     const page = renderToStaticMarkup(<Portfolio site={site} works={[painting, draft]} initial={draft.id} />)
     expect(page).toMatch(/crossorigin="use-credentials"/i)
     expect(page).toContain("Studies")
     expect(page).toContain("Sign out")
     expect(page).toContain("https://api-dev.imbleau.art/draft/study/preview")
     expect(page).not.toMatch(/Contact|Inquire/)
-    const locked = renderToStaticMarkup(<Notice state="locked" />)
-    expect(locked).toContain("Open my draft gallery")
-    expect(locked).not.toContain("<input")
+    const locked = renderToStaticMarkup(<SignIn site={site} expired={false} />)
+    expect(locked).toContain("Email me a sign-in link")
+    expect(locked).toContain('type="email"')
+    expect(locked).not.toContain("API key")
+    expect(renderToStaticMarkup(<SignIn site={site} expired />)).toContain("already used")
 })
 test("exchanges the handoff only on draft and follows the last visible cursor", async () => {
     const fetch = vi
@@ -56,7 +59,7 @@ test("exchanges the handoff only on draft and follows the last visible cursor", 
         .mockResolvedValueOnce(Response.json(Array(50).fill(draft)))
         .mockResolvedValueOnce(Response.json([painting]))
     vi.stubGlobal("fetch", fetch)
-    expect(await gallery("draft.imbleau.art").load("sample")).toHaveLength(51)
+    expect(await gallery("draft-dev.imbleau.art").load("sample")).toHaveLength(51)
     const exchange = fetch.mock.calls[0][0] as Request
     expect(exchange.url).toBe("https://api-dev.imbleau.art/draft/session")
     expect(exchange.method).toBe("POST")
@@ -75,7 +78,7 @@ test("exchanges the handoff only on draft and follows the last visible cursor", 
 test("shows the sign-in instructions for expired sessions and handles sign-out", async () => {
     const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 401 }))
     vi.stubGlobal("fetch", fetch)
-    const site = gallery("draft.imbleau.art")
+    const site = gallery("draft-dev.imbleau.art")
     await expect(site.load(null)).rejects.toThrow("locked")
     fetch.mockResolvedValueOnce(new Response(null, { status: 204 }))
     await site.logout()
@@ -93,7 +96,7 @@ test("retries a busy gateway during sign-out and stops on a permanent error", as
         .mockResolvedValueOnce(new Response(null, { status: 204 }))
         .mockResolvedValueOnce(new Response(null, { status: 403 }))
     vi.stubGlobal("fetch", fetch)
-    const site = gallery("draft.imbleau.art")
+    const site = gallery("draft-dev.imbleau.art")
     const signingOut = site.logout()
     await vi.runAllTimersAsync()
     await signingOut
@@ -158,4 +161,24 @@ test("marks the featured work, every thumbnail and the open preview in the priva
     expect(about).toContain('href="/?draft"')
     expect(about).toContain("Sign out")
     expect(about).not.toMatch(/Contact|Publication status|Study/)
+})
+
+test("keeps sign-in links and private reads on the matching API", async () => {
+    const fetch = vi.fn().mockImplementation(async () => new Response(null, { status: 202 }))
+    vi.stubGlobal("fetch", fetch)
+    for (const suffix of ["-dev", "-stg", ""]) {
+        const site = gallery("draft" + suffix + ".imbleau.art")
+        const api = "https://api" + suffix + ".imbleau.art"
+        expect(site.draft).toBe(true)
+        expect(site.image(draft)).toBe(api + "/draft/study/preview")
+        const email = "test@example.org"
+        expect(await site.requestLink(email)).toBe(202)
+        const request = fetch.mock.lastCall![0] as Request
+        expect(request.url).toBe(api + "/draft/sign-in")
+        expect(request.method).toBe("POST")
+        expect(request.headers.has("X-API-Key")).toBe(false)
+        expect(await request.json()).toEqual({ email })
+    }
+    fetch.mockResolvedValueOnce(new Response(null, { status: 429 }))
+    expect(await gallery("draft.imbleau.art").requestLink("test@example.org")).toBe(429)
 })

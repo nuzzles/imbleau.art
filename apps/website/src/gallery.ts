@@ -4,6 +4,7 @@ import {
     galleryCatalog,
     inquire,
     logout,
+    requestDraftLink,
     type DraftImageData,
     type GalleryImageData,
     type Work,
@@ -13,15 +14,17 @@ import { createClient } from "./generated/api/client"
 export type { Work } from "./generated/api"
 
 export function gallery(host: string, preview = false) {
-    const draft = host === "draft.imbleau.art" || (host === "localhost" && preview)
-    const api =
-        host === "imbleau.art"
-            ? "https://api.imbleau.art"
-            : host === "stg.imbleau.art"
-              ? "https://api-stg.imbleau.art"
-              : host === "localhost" || host === "127.0.0.1"
-                ? import.meta.env.VITE_LOCAL_API || "http://localhost:9000"
-                : "https://api-dev.imbleau.art"
+    const local = host === "localhost" || host === "127.0.0.1"
+    const draft =
+        ["draft-dev.imbleau.art", "draft-stg.imbleau.art", "draft.imbleau.art"].includes(host) ||
+        (host === "localhost" && preview)
+    const api = local
+        ? import.meta.env.VITE_LOCAL_API || "http://localhost:9000"
+        : ["imbleau.art", "draft.imbleau.art"].includes(host)
+          ? "https://api.imbleau.art"
+          : ["stg.imbleau.art", "draft-stg.imbleau.art"].includes(host)
+            ? "https://api-stg.imbleau.art"
+            : "https://api-dev.imbleau.art"
     const client = createClient({ baseUrl: api, credentials: draft ? "include" : "omit", redirect: "error" })
     client.interceptors.error.use((_, response) => new Error(response?.status === 401 ? "locked" : "unavailable"))
     const options = { client, throwOnError: true } as const
@@ -34,6 +37,10 @@ export function gallery(host: string, preview = false) {
             draft
                 ? client.buildUrl<DraftImageData>({ url: "/draft/{id}/preview", path: { id } })
                 : client.buildUrl<GalleryImageData>({ url: "/gallery/{id}/preview", path: { id } }),
+        async requestLink(email: string) {
+            const { response } = await requestDraftLink({ client, body: { email } })
+            return response?.status
+        },
         async load(token: string | null) {
             if (draft && token) await exchange({ ...options, body: { token } })
             const works: Work[] = []

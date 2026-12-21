@@ -61,7 +61,7 @@ fn reply<T: Serialize>(result: crate::Result<T>) -> Reply {
 #[tool_router]
 impl Gallery {
     #[tool(
-        description = "Open the artist’s read-only dev gallery, optionally at a specific painting. Use when asked to preview drafts. The private one-use link expires in two minutes. Never share or log it.",
+        description = "Open the artist’s read-only gallery, optionally at a specific painting. Use when asked to preview drafts. The private one-use link expires in two minutes. Never share or log it.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,

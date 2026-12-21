@@ -84,7 +84,7 @@ export type DraftCatalogData = {
 
 export type DraftCatalogErrors = {
     /**
-     * Sign in through MCP
+     * Sign in by email or MCP
      */
     401: unknown;
 };
@@ -137,6 +137,35 @@ export type ExchangeResponses = {
 
 export type ExchangeResponse = ExchangeResponses[keyof ExchangeResponses];
 
+export type RequestDraftLinkData = {
+    body: Recovery;
+    path?: never;
+    query?: never;
+    url: '/draft/sign-in';
+};
+
+export type RequestDraftLinkErrors = {
+    /**
+     * Use an eligible mailbox
+     */
+    400: unknown;
+    /**
+     * Please wait before requesting another link
+     */
+    429: unknown;
+    /**
+     * Unable to send mail
+     */
+    500: unknown;
+};
+
+export type RequestDraftLinkResponses = {
+    /**
+     * Request accepted
+     */
+    202: unknown;
+};
+
 export type DraftImageData = {
     body?: never;
     path: {
@@ -151,7 +180,7 @@ export type DraftImageData = {
 
 export type DraftImageErrors = {
     /**
-     * Sign in through MCP
+     * Sign in by email or MCP
      */
     401: unknown;
 };

@@ -51,7 +51,7 @@ resource "aws_cloudfront_response_headers_policy" "site" {
     }
 
     referrer_policy {
-      referrer_policy = "strict-origin-when-cross-origin"
+      referrer_policy = "no-referrer"
       override        = true
     }
 
@@ -82,6 +82,50 @@ resource "aws_cloudfront_response_headers_policy" "site" {
   }
 }
 
+# Production shares one distribution between the public site and the mirror.
+# Decide per viewer so the public host never caches the mirror's crawler policy.
+resource "aws_cloudfront_function" "mirror_request" {
+  count   = var.environment == "prod" ? 1 : 0
+  name    = "imbleau-art-prod-mirror-request"
+  runtime = "cloudfront-js-2.0"
+  publish = true
+  code    = <<-JS
+    function handler(event) {
+      var request = event.request;
+      if (request.headers.host.value === "${local.draft_host}") {
+        if (request.uri === "/robots.txt") {
+          return {
+            statusCode: 200,
+            headers: {
+              "content-type": {value: "text/plain; charset=utf-8"},
+              "x-robots-tag": {value: "noindex, nofollow, noarchive"}
+            },
+            body: "User-agent: *\nDisallow: /\n"
+          };
+        }
+        if (request.uri === "/about" || request.uri === "/about/") request.uri = "/index.html";
+      }
+      return request;
+    }
+  JS
+}
+
+resource "aws_cloudfront_function" "mirror_response" {
+  count   = var.environment == "prod" ? 1 : 0
+  name    = "imbleau-art-prod-mirror-response"
+  runtime = "cloudfront-js-2.0"
+  publish = true
+  code    = <<-JS
+    function handler(event) {
+      var response = event.response;
+      if (event.request.headers.host.value === "${local.draft_host}") {
+        response.headers["x-robots-tag"] = {value: "noindex, nofollow, noarchive"};
+      }
+      return response;
+    }
+  JS
+}
+
 resource "aws_cloudfront_distribution" "site" {
   enabled             = true
   is_ipv6_enabled     = true
@@ -105,6 +149,17 @@ resource "aws_cloudfront_distribution" "site" {
     target_origin_id           = "s3-${aws_s3_bucket.site.id}"
     viewer_protocol_policy     = "redirect-to-https"
     compress                   = true
+
+    dynamic "function_association" {
+      for_each = var.environment == "prod" ? {
+        viewer-request  = aws_cloudfront_function.mirror_request[0].arn
+        viewer-response = aws_cloudfront_function.mirror_response[0].arn
+      } : {}
+      content {
+        event_type   = function_association.key
+        function_arn = function_association.value
+      }
+    }
   }
 
   custom_error_response {

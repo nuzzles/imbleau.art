@@ -85,11 +85,12 @@ try {
                 "Missing or duplicate operation ID at " + path
             )
             operationIds.add(op.operationId)
-            if (path.startsWith("/draft") && path !== "/draft/session")
+            if (path.startsWith("/draft") && !["/draft/session", "/draft/sign-in"].includes(path))
                 assert.deepEqual(op.security, [{ draft_view: [] }])
             else if (
                 [
                     "/draft/session",
+                    "/draft/sign-in",
                     "/health",
                     "/forgot",
                     "/gallery",
@@ -140,6 +141,22 @@ try {
     assert.equal(photo.revision, 2)
     assert.ok(tools.some((t) => t.name === "open_draft_gallery"))
     const browser = "http://localhost:5173"
+    // The local build validates addresses and never sends email.
+    const requestSignIn = (email, site = browser) =>
+        fetch(origin + "/draft/sign-in", {
+            method: "POST",
+            headers: { Origin: site, "Content-Type": "application/json" },
+            body: JSON.stringify({ email }),
+        })
+    for (const domain of ["imbleau.com", "imbleau.art"]) {
+        const email = randomBytes(8).toString("hex") + "@" + domain
+        const accepted = await requestSignIn(email.toUpperCase())
+        assert.equal(accepted.status, 202)
+        assert.equal(await accepted.text(), "")
+        assert.equal(accepted.headers.get("set-cookie"), null)
+        assert.equal((await requestSignIn(email + ".example.org")).status, 400)
+        assert.equal((await requestSignIn(email, "https://example.org")).status, 403)
+    }
     const link = new URL(await call("open_draft_gallery", { id }))
     assert.equal(link.origin, browser)
     const params = new URLSearchParams(link.hash.slice(1))

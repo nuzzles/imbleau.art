@@ -17,3 +17,8 @@ output "distribution_domain_name" {
   description = "CloudFront hostname for verification independent of Cloudflare Access."
   value       = aws_cloudfront_distribution.site.domain_name
 }
+
+output "draft_url" {
+  description = "Private preview for this environment."
+  value       = "https://${local.draft_host}"
+}
