@@ -36,6 +36,13 @@ a JPEG and `GET /today.json` as metadata. The same paths on the website redirect
 to the matching API. Both allow cross-origin reads without cookies or an API key.
 Use the direct API URLs in embeds to avoid a redirect.
 
+Choose **Embed** beside Share to copy links. For smaller JPEGs, use
+`/today.jpg?size=360`, `?size=720` or `?size=1200`. The size caps the longer
+edge in pixels, preserves aspect ratio and never enlarges a smaller painting.
+Omit it for the full display copy (up to 1920 px). Dated JPEGs also support
+the same options, for example `/today.jpg?year=2026&month=11&day=20&size=720`.
+Unsupported sizes return HTTP 400. The JSON endpoint keeps its full image URL.
+
 Append `?year=2026&month=11&day=20` to any of the three routes for a fixed
 date. Without a date, the day changes at midnight UTC. The first request for
 each date picks a random public painting and stores its ID. This includes

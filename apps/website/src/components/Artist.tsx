@@ -1,4 +1,4 @@
-import { ArrowUp, ArrowUpRight, ExternalLink } from "lucide-react"
+import { ArrowUp, ExternalLink } from "lucide-react"
 import type { Gallery } from "../gallery"
 
 const socials = [
@@ -14,12 +14,14 @@ export function Signature() {
 export function Footer({
     home,
     about,
+    today,
     contact,
     site,
 }: {
     home: string
     about: string
-    contact?: () => void
+    today: boolean
+    contact: boolean
     site: Gallery
 }) {
     return (
@@ -45,14 +47,15 @@ export function Footer({
                 {site.draft ? (
                     <a href={site.localPreview ? "/mcp?draft" : "/mcp"}>MCP setup</a>
                 ) : (
-                    <a href={site.adminUrl}>
-                        Admin <ArrowUpRight size={17} />
-                    </a>
-                )}
-                {contact && (
-                    <button onClick={contact} aria-label="Contact RoseLynn">
-                        Contact <ArrowUpRight size={17} />
-                    </button>
+                    <>
+                        <a href="/contact" aria-current={contact ? "page" : undefined}>
+                            Contact
+                        </a>
+                        <a href="/today" aria-current={today ? "page" : undefined}>
+                            Today
+                        </a>
+                        <a href={site.adminUrl}>Admin</a>
+                    </>
                 )}
             </nav>
             <nav aria-label="Social media">

@@ -2,7 +2,7 @@ import "@fontsource/allura/latin-400.css"
 import "@fontsource/libre-caslon-display/latin-400.css"
 import "@fontsource-variable/dm-sans"
 import "./style.css"
-import { gallery, highlights, paintingSources, dailySources } from "./gallery"
+import { gallery, highlights, paintingSources } from "./gallery"
 
 const query = new URLSearchParams(location.search)
 const site = gallery(location.hostname, query.has("draft"))
@@ -16,6 +16,7 @@ if (location.hash === "#about") history.replaceState(null, "", "/about" + locati
 const route = location.pathname.replace(/\/$/, "")
 const painting = !site.draft && route.startsWith("/painting/") ? route.slice("/painting/".length) : null
 const about = route === "/about"
+const contact = !site.draft && route === "/contact"
 const setup = site.draft && route === "/mcp"
 if (site.draft) {
     document.title = (setup ? "MCP setup" : about ? "About preview" : "Gallery admin") + " · RoseLynn Imbleau"
@@ -41,16 +42,24 @@ async function start() {
     const profile = about ? await site.profile() : undefined
     const guide = setup ? await site.guide() : undefined
     const daily = !site.draft && route === "/today" ? await site.today(query) : undefined
-    const works = about || setup || daily ? [] : await site.load(null)
+    const works = about || contact || setup || daily ? [] : await site.load(null)
     // Start the largest image as soon as the catalog arrives, alongside React.
     if (daily && typeof daily !== "string") {
         document.title = daily.title + " · Painting of the day · " + daily.artist
-        prioritize(dailySources(site, daily))
     } else if (!site.draft && works.length && !painting) {
         prioritize(paintingSources(site, highlights(works)[0], true))
     }
     const { show } = await ui
-    show({ site, works, about, profile, guide, daily, initial: site.draft ? fragment.get("painting") : painting })
+    show({
+        site,
+        works,
+        about,
+        contact,
+        profile,
+        guide,
+        daily,
+        initial: site.draft ? fragment.get("painting") : painting,
+    })
 }
 start().catch(async (error) => {
     const { unavailable } = await ui

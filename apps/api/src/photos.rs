@@ -38,15 +38,15 @@ fn preview(input: &[u8]) -> Result<Vec<u8>> {
 }
 
 // Only decode a bounded, metadata-free JPEG previously created by preview().
-pub fn thumbnail(jpeg: Vec<u8>) -> Result<Vec<u8>> {
+pub fn thumbnail(jpeg: Vec<u8>, max_edge: u32) -> Result<Vec<u8>> {
     let reader = ImageReader::with_format(Cursor::new(&jpeg), image::ImageFormat::Jpeg);
     let (width, height) = reader.into_dimensions().map_err(|_| Error::Internal)?;
-    if width.max(height) <= 720 {
+    if width.max(height) <= max_edge {
         return Ok(jpeg);
     }
     let image = image::load_from_memory_with_format(&jpeg, image::ImageFormat::Jpeg)
         .map_err(|_| Error::Internal)?
-        .thumbnail(720, 720);
+        .thumbnail(max_edge, max_edge);
     let mut out = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 84)
         .encode_image(&image)
@@ -136,6 +136,28 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn thumbnails_fit_the_long_edge_without_upscaling() {
+        for (width, height) in [(1440, 720), (720, 1440)] {
+            let mut jpeg = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+                .encode_image(&image::RgbImage::new(width, height))
+                .unwrap();
+            for edge in [360, 720, 1200] {
+                let Ok(resized) = thumbnail(jpeg.clone(), edge) else {
+                    panic!("could not resize preview")
+                };
+                let size =
+                    ImageReader::with_format(Cursor::new(&resized), image::ImageFormat::Jpeg)
+                        .into_dimensions()
+                        .unwrap();
+                assert_eq!(size, (width * edge / 1440, height * edge / 1440));
+                assert!(resized.len() < jpeg.len());
+                assert_eq!(thumbnail(resized.clone(), 1920).ok(), Some(resized));
+            }
+        }
+    }
+
     #[test]
     fn rejects_invalid_images() {
         assert!(preview(b"bad image").is_err());

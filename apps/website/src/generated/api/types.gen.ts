@@ -38,6 +38,8 @@ export type DailyArt = Details & {
     permalink: string;
 };
 
+export type DailySize = '360' | '720' | '1200';
+
 export type Decision = 'publish' | 'discard';
 
 export type Details = {
@@ -907,13 +909,17 @@ export type DailyImageData = {
         year?: number;
         month?: number;
         day?: number;
+        /**
+         * Maximum long edge in pixels. Omit for the full display JPEG (up to 1920 px).
+         */
+        size?: DailySize;
     };
     url: '/today.jpg';
 };
 
 export type DailyImageErrors = {
     /**
-     * Invalid, partial or future date
+     * Invalid size or invalid, partial or future date
      */
     400: unknown;
     /**

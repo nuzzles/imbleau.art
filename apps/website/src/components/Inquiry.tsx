@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ArrowUpRight, Check } from "lucide-react"
+import { Check } from "lucide-react"
 import type { Gallery, Work } from "../gallery"
 
 export function Inquiry({ site, work }: { site: Gallery; work?: Work }) {
@@ -27,9 +27,9 @@ export function Inquiry({ site, work }: { site: Gallery; work?: Work }) {
                 }
             }}
         >
-            <h2 id="dialog-title">{work ? "Artwork inquiry" : "Contact RoseLynn"}</h2>
             {work && (
                 <>
+                    <h2 id="dialog-title">Artwork inquiry</h2>
                     <p>
                         Regarding <em>{work.details.title}</em>
                     </p>
@@ -55,7 +55,6 @@ export function Inquiry({ site, work }: { site: Gallery; work?: Work }) {
             {state === "error" && <p role="alert">We couldn’t send your message. Check your details and try again.</p>}
             <button disabled={state === "sending"} className="solid">
                 {state === "sending" ? "Sending…" : "Send message"}
-                <ArrowUpRight />
             </button>
         </form>
     )

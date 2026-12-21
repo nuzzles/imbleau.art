@@ -22,7 +22,6 @@ import {
     requestDraftLink,
     type DraftImageData,
     type GalleryImageData,
-    type DailyArt,
     type Work,
 } from "./generated/api"
 import { createClient } from "./generated/api/client"
@@ -138,13 +137,6 @@ export function gallery(host: string, preview = false) {
 
 export type Gallery = ReturnType<typeof gallery>
 
-export function dailySources(site: Gallery, art: DailyArt) {
-    return {
-        srcSet: site.image(art, true) + " 720w, " + art.image + " 1920w",
-        sizes: "min(80vw, 980px)",
-    }
-}
-
 export function paintingSources(site: Gallery, work: Pick<Work, "id">, hero = false) {
     return {
         srcSet: site.image(work, true) + " 720w, " + site.image(work) + " 1920w",
@@ -164,6 +156,17 @@ export function highlights(works: Work[]) {
 export function label({ details }: Pick<Work, "details">) {
     const size = details.dimensions?.replace(/(\d["']?)\s*x\s*(?=\d)/gi, "$1 × ")
     return [details.medium, size].filter(Boolean).join("  ·  ")
+}
+
+// Some imported captions repeat the entire medium and size with different punctuation.
+export function description(work: Work) {
+    const text = work.details.description
+    const normalize = (value: string) =>
+        value
+            .toLowerCase()
+            .replaceAll("×", "x")
+            .replace(/[\s"″,·]/g, "")
+    return text && normalize(text) !== normalize(label(work)) ? text : null
 }
 
 export function status({ details: d }: Work) {
