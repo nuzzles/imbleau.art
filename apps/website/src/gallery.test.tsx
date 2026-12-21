@@ -368,7 +368,7 @@ test("keeps both painting arrows outside the scrolling viewer on public and admi
     }
 })
 
-test("groups by creation year and orders newest first with undated imports last", () => {
+test("groups the original imports with 2026 without inventing a date", () => {
     const dated = (title: string, painted_on: string) => ({
         ...painting,
         id: title,
@@ -376,18 +376,24 @@ test("groups by creation year and orders newest first with undated imports last"
     })
     const works = [
         painting,
+        dated("First", "2026-01-01"),
         dated("Early", "2024-01-01"),
         dated("Zinc", "2025-01-01"),
         dated("Late", "2024-12-31"),
         dated("Aster", "2025-01-01"),
     ]
     const { years, ordered } = archive(works)
-    expect([...years.keys()]).toEqual(["2025", "2024", "Undated"])
-    expect(ordered.map((w) => w.details.title)).toEqual(["Aster", "Zinc", "Late", "Early", "Harbor"])
-    expect(highlights(works).map((w) => w.details.painted_on)).toEqual(ordered.map((w) => w.details.painted_on))
+    expect([...years.keys()]).toEqual(["2026", "2025", "2024"])
+    expect(ordered.map((w) => w.details.title)).toEqual(["First", "Harbor", "Aster", "Zinc", "Late", "Early"])
+    expect(highlights(works).map((w) => w.details.painted_on)).toEqual(
+        ordered.slice(0, 5).map((w) => w.details.painted_on)
+    )
     const page = renderToStaticMarkup(<Portfolio site={gallery("imbleau.art")} works={works} />)
-    expect(page).toMatch(/href="#year-2025".*href="#year-2024".*href="#year-undated"/)
-    expect(page).not.toMatch(/Collections|Add painting/)
+    expect(page).toMatch(/href="#year-2026".*href="#year-2025".*href="#year-2024"/)
+    expect(page).not.toMatch(/Collections|Add painting|Undated/)
+    expect(painting.details.painted_on).toBeUndefined()
+    const corrected = dated(painting.details.title, "2022-12-31")
+    expect([...archive([corrected]).years.keys()]).toEqual(["2022"])
 })
 test("saves new dated drafts through the admin session", async () => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json(draft))

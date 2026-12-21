@@ -150,9 +150,15 @@ export function paintingSources(site: Gallery, work: Pick<Work, "id">, hero = fa
     }
 }
 
+// The original Artavita imports belong in 2026 until the artist supplies
+// a date. A year alone sorts after all known days of that year.
+function archiveDate(work: Work) {
+    return work.details.painted_on ?? "2026"
+}
+
 function byDate(a: Work, b: Work) {
     // ISO calendar dates sort without converting through a local time zone.
-    return (b.details.painted_on ?? "").localeCompare(a.details.painted_on ?? "")
+    return archiveDate(b).localeCompare(archiveDate(a))
 }
 
 export function archive(works: Work[]) {
@@ -161,7 +167,7 @@ export function archive(works: Work[]) {
     )
     const years = new Map<string, Work[]>()
     for (const work of ordered) {
-        const year = work.details.painted_on?.slice(0, 4) ?? "Undated"
+        const year = archiveDate(work).slice(0, 4)
         const group = years.get(year)
         if (group) group.push(work)
         else years.set(year, [work])

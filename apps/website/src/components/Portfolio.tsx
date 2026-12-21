@@ -349,7 +349,7 @@ export function Portfolio({
     contact?: boolean
 }) {
     useLayoutEffect(() => {
-        if (/^#(gallery|year-(\d{4}|undated))$/.test(location.hash))
+        if (/^#(gallery|year-\d{4})$/.test(location.hash))
             document.getElementById(location.hash.slice(1))?.scrollIntoView()
     }, [])
     const suffix = site.localPreview ? "?draft" : ""
@@ -526,7 +526,7 @@ export function Portfolio({
                                 Paintings <span className="total">{visible.length}</span>
                             </h2>
                             {Array.from(years, ([year, group]) => {
-                                const id = "year-" + year.toLowerCase()
+                                const id = "year-" + year
                                 return (
                                     <section className="year" key={year} id={id} aria-labelledby={id + "-title"}>
                                         <h3 id={id + "-title"}>

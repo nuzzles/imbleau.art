@@ -120,7 +120,8 @@ to the same environment’s private guide.
 
 Choose **Add painting** to save a new private draft with a title, the date
 painted and an optional photo. The gallery lists paintings newest first by
-creation year. Undated imports remain editable until the artist supplies dates.
+creation year. The site groups undated Artavita imports under 2026 until the
+artist supplies their actual dates. The API leaves those dates blank.
 
 Open a painting and choose **Edit painting** to update the details, price in
 US dollars, availability or visibility. Confirm changes to the public gallery.
