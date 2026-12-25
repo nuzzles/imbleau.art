@@ -101,6 +101,7 @@ try {
                     "/gallery/profile/portrait",
                     "/gallery/pages/{page}",
                     "/gallery/cv.pdf",
+                    "/gallery/header",
                     "/gallery/inquiries",
                     "/gallery/{id}",
                     "/gallery/{id}/preview",
@@ -204,6 +205,7 @@ try {
         "/draft/pages/bio",
         "/draft/pages/cv",
         "/draft/cv.pdf",
+        "/draft/header",
     ]) {
         assert.equal((await fetch(origin + path, { headers: { Origin: browser } })).status, 401)
         assert.equal(
@@ -249,6 +251,23 @@ try {
     })
     await update(pagePath("cv") + "/decision", { revision: cvPublish.revision, action: "publish" })
     assert.deepEqual(await publicPdf(), sample)
+    const publicHeader = () => http("GET", "/gallery/header", undefined, 200, false)
+    const beforeHeader = await publicHeader()
+    const adminHeader = await (await view("/draft/header")).json()
+    const header = { name: "Studio " + id, tagline: "Works on paper" }
+    await update("/draft/header", { revision: adminHeader.revision, header: { name: " ", tagline: "" } }, 400)
+    const draftHeader = await update("/draft/header", { revision: adminHeader.revision, header })
+    assert.deepEqual(await publicHeader(), beforeHeader)
+    assert.deepEqual((await (await view("/draft/header")).json()).header, header)
+    await update("/draft/header/decision", { revision: adminHeader.revision, action: "publish" }, 409)
+    const publishedHeader = await update("/draft/header/decision", {
+        revision: draftHeader.revision,
+        action: "publish",
+    })
+    assert.deepEqual(await publicHeader(), header)
+    const discardedHeader = await update("/draft/header", { revision: publishedHeader.revision, header: beforeHeader })
+    await update("/draft/header/decision", { revision: discardedHeader.revision, action: "discard" })
+    assert.deepEqual(await publicHeader(), header)
     const guide = await (await view("/draft/setup")).json()
     assert.equal(guide.endpoint, origin + "/mcp")
     assert.equal(guide.instructions.length, 5)

@@ -164,7 +164,7 @@ export function About({ home, site, initial }: { home: string; site: Gallery; in
                             <img
                                 key={revision}
                                 src={current}
-                                alt="RoseLynn Imbleau"
+                                alt="Roselynn Imbleau"
                                 width={258}
                                 height={300}
                                 crossOrigin={profile.has_portrait && site.draft ? "use-credentials" : undefined}

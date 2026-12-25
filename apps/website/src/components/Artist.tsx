@@ -8,8 +8,8 @@ const socials = [
     ["X (Twitter)", "https://x.com/RLIMBLEAU"],
 ]
 
-export function Signature() {
-    return <span className="signature">RoseLynn Imbleau</span>
+export function Signature({ name = "Roselynn Imbleau" }: { name?: string }) {
+    return <span className="signature">{name}</span>
 }
 
 function RevealEmail() {
@@ -43,7 +43,7 @@ function RevealEmail() {
                     <X />
                 </button>
                 <div>
-                    <h2 id="email-title">Email RoseLynn</h2>
+                    <h2 id="email-title">Email Roselynn</h2>
                     {email && (
                         <>
                             <p>{email}</p>
@@ -93,7 +93,7 @@ export function Footer({
                 <a href={home}>
                     <Signature />
                 </a>
-                <p>© {new Date().getFullYear()} RoseLynn Imbleau. All rights reserved.</p>
+                <p>© {new Date().getFullYear()} Roselynn Imbleau. All rights reserved.</p>
                 <button
                     className="to-top"
                     onClick={() => {

@@ -70,7 +70,7 @@ impl Contents {
     fn biography(self) -> Biography {
         Biography {
             headline: self.headline.unwrap_or_else(|| "About the artist".into()),
-            summary: self.summary.unwrap_or_else(|| "RoseLynn Imbleau is a painter, children’s book illustrator and pastel workshop teacher. She holds an MFA in Visual Arts from Jacksonville University.\n\nRoseLynn calls her practice “Coalesced Play.” Working from observation and memory, she moves between landscape and abstraction, looking for a sense of stillness in the act of painting.\n\nHer work has appeared at the Alexander Brest Gallery, in Elder Gallery’s juried exhibition Carolinas Got Art, and at art fairs in Miami, New York, San Diego and Santa Fe.".into()),
+            summary: self.summary.unwrap_or_else(|| "Roselynn Imbleau is a painter, children’s book illustrator and pastel workshop teacher. She holds an MFA in Visual Arts from Jacksonville University.\n\nRoselynn calls her practice “Coalesced Play.” Working from observation and memory, she moves between landscape and abstraction, looking for a sense of stillness in the act of painting.\n\nHer work has appeared at the Alexander Brest Gallery, in Elder Gallery’s juried exhibition Carolinas Got Art, and at art fairs in Miami, New York, San Diego and Santa Fe.".into()),
             has_portrait: self.portrait.is_some(),
         }
     }

@@ -300,6 +300,14 @@ pub fn routes(app: &Shared) -> Router<Shared> {
                 .layer(photo_limit),
         )
         .route("/draft/profile/portrait", get(profile::admin_portrait))
+        .route(
+            "/draft/header",
+            get(crate::site_header::admin_header).post(crate::site_header::save_header),
+        )
+        .route(
+            "/draft/header/decision",
+            post(crate::site_header::decide_header),
+        )
         .route("/draft/profile/decision", post(profile::decide_profile))
         .route("/draft/setup", get(setup_guide).post(email_setup))
         .route("/draft/status", post(change_status))

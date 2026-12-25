@@ -3,7 +3,7 @@ import { defineConfig } from "vite"
 import { readFileSync, writeFileSync, copyFileSync } from "node:fs"
 import { join } from "node:path"
 
-const artist = "RoseLynn Imbleau"
+const artist = "Roselynn Imbleau"
 const origin = "https://imbleau.art"
 const environment = process.env.ART_ENV
 const api =
@@ -67,14 +67,14 @@ function metadata(page: keyof typeof pages) {
             "og:url": url,
             "og:site_name": artist,
             "og:description": description,
-            "og:image": origin + "/og.png",
-            "og:image:width": "1200",
-            "og:image:height": "630",
-            "og:image:alt": artist + " - Fine art",
+            "og:image": origin + "/icon-512.png",
+            "og:image:width": "512",
+            "og:image:height": "512",
+            "og:image:alt": "Artist monogram",
             "og:locale": "en_US",
         }).map(([property, content]) => '<meta property="' + property + '" content="' + content + '"/>'),
-        '<meta name="twitter:card" content="summary_large_image"/>',
-        '<meta name="twitter:image" content="' + origin + '/og.png"/>',
+        '<meta name="twitter:card" content="summary"/>',
+        '<meta name="twitter:image" content="' + origin + '/icon-512.png"/>',
         '<script type="application/ld+json">' + JSON.stringify(schema) + "</script>",
     ].join("\n")
 }
@@ -129,7 +129,7 @@ export default defineConfig({
                 writeFileSync(
                     join(dist, "admin.html"),
                     render(
-                        '<title>Gallery admin · RoseLynn Imbleau</title><meta name="description" content="Sign in to manage your gallery."/><meta name="robots" content="noindex, nofollow, noarchive"/>',
+                        '<title>Gallery admin · Roselynn Imbleau</title><meta name="description" content="Sign in to manage your gallery."/><meta name="robots" content="noindex, nofollow, noarchive"/>',
                         true
                     )
                 )

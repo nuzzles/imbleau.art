@@ -283,7 +283,7 @@ test("offers email on the public footer only", () => {
 
 test("opens a standalone Contact page with the general inquiry form and plain internal links", () => {
     const page = renderToStaticMarkup(<Portfolio site={gallery("imbleau.art")} works={[]} contact />)
-    expect(page).toContain("<h1>Contact RoseLynn</h1>")
+    expect(page).toContain("<h1>Contact Roselynn</h1>")
     expect(page).toContain('href="/contact" aria-current="page">Contact</a>')
     expect(page).toContain('href="https://admin.imbleau.art/">Admin</a>')
     expect(page).toContain('name="message"')
@@ -308,7 +308,7 @@ test("keeps the permalink and image pinned to the returned date across midnight"
     const art = {
         ...painting.details,
         id: painting.id,
-        artist: "RoseLynn Imbleau",
+        artist: "Roselynn Imbleau",
         date: "2026-11-20",
         permalink: "https://dev.imbleau.art/today" + query,
         painting: "https://dev.imbleau.art/painting/oil",
@@ -367,6 +367,18 @@ test("links the Codex download and formats the API header in the private setup g
     expect(page).toContain("Email me my API key")
     expect(page).toContain("Add <code>X-API-Key</code>.")
     expect(page).toContain("List all of my paintings. Tell me what we could change on the website with AI tools.")
+})
+
+test("shows published branding to visitors and keeps header editing in Admin", () => {
+    const initialHeader = { revision: 1, has_draft: false, header: { name: "Studio name", tagline: "Works on paper" } }
+    for (const admin of [true, false]) {
+        const html = renderToStaticMarkup(
+            <Portfolio site={gallery("localhost", admin)} works={[]} initialHeader={initialHeader} />
+        )
+        expect(html).toMatch(/<header>.*Studio name.*Works on paper.*<\/header>/)
+        expect(html.includes("Edit header")).toBe(admin)
+        expect(html).toContain("Roselynn Imbleau. All rights reserved.")
+    }
 })
 
 test("places setup beside sign out and limits editing to active admin paintings", () => {

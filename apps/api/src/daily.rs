@@ -109,7 +109,7 @@ pub async fn daily_art(
     );
     let art = DailyArt {
         date: date.to_string(),
-        artist: "RoseLynn Imbleau".into(),
+        artist: "Roselynn Imbleau".into(),
         painting: format!("{}/painting/{}", app.site(), p.id),
         id: p.id,
         details: p.details,

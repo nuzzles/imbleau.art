@@ -110,6 +110,43 @@ header {
     letter-spacing: -0.025em;
     padding-top: 5px;
 }
+#brand {
+    min-width: 0;
+    max-width: 100%;
+}
+header nav {
+    flex-shrink: 0;
+}
+.header-editor {
+    overflow-y: auto;
+    width: min(92vw, 540px);
+    padding: clamp(22px, 4vw, 42px);
+    color: var(--ink);
+    background: var(--paper);
+    overflow-wrap: anywhere;
+}
+.header-editor :is(button, input):focus-visible {
+    outline-color: #a85327;
+    outline-offset: 2px;
+}
+aside .header-editor button {
+    text-decoration: none;
+}
+.header-editor h2 {
+    margin-right: 38px;
+}
+.header-editor form {
+    padding: 24px 0 0;
+}
+.header-editor .brand-preview {
+    margin: 16px 0;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+}
+.header-editor [role="status"]:not(:empty) {
+    margin-top: 16px;
+}
 nav {
     gap: clamp(20px, 3vw, 60px);
     font-weight: 500;

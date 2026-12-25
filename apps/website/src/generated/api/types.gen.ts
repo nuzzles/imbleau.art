@@ -55,6 +55,22 @@ export type Handoff = {
     token: string;
 };
 
+export type HeaderEdit = {
+    header: HeaderText;
+    revision: number;
+};
+
+export type HeaderPreview = {
+    has_draft: boolean;
+    header: HeaderText;
+    revision: number;
+};
+
+export type HeaderText = {
+    name: string;
+    tagline: string;
+};
+
 export type Inquiry = {
     email: string;
     message: string;
@@ -216,6 +232,63 @@ export type AdminCvResponses = {
 };
 
 export type AdminCvResponse = AdminCvResponses[keyof AdminCvResponses];
+
+export type AdminHeaderData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/draft/header';
+};
+
+export type AdminHeaderResponses = {
+    200: HeaderPreview;
+};
+
+export type AdminHeaderResponse = AdminHeaderResponses[keyof AdminHeaderResponses];
+
+export type SaveHeaderData = {
+    body: HeaderEdit;
+    path?: never;
+    query?: never;
+    url: '/draft/header';
+};
+
+export type SaveHeaderErrors = {
+    /**
+     * Invalid name or tagline
+     */
+    400: unknown;
+    /**
+     * Stale revision
+     */
+    409: unknown;
+};
+
+export type SaveHeaderResponses = {
+    200: HeaderPreview;
+};
+
+export type SaveHeaderResponse = SaveHeaderResponses[keyof SaveHeaderResponses];
+
+export type DecideHeaderData = {
+    body: ProfileDecision;
+    path?: never;
+    query?: never;
+    url: '/draft/header/decision';
+};
+
+export type DecideHeaderErrors = {
+    /**
+     * Stale revision
+     */
+    409: unknown;
+};
+
+export type DecideHeaderResponses = {
+    200: HeaderPreview;
+};
+
+export type DecideHeaderResponse = DecideHeaderResponses[keyof DecideHeaderResponses];
 
 export type LogoutData = {
     body?: never;
@@ -670,6 +743,22 @@ export type PublicCvResponses = {
 };
 
 export type PublicCvResponse = PublicCvResponses[keyof PublicCvResponses];
+
+export type PublicHeaderData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/gallery/header';
+};
+
+export type PublicHeaderResponses = {
+    /**
+     * Published header name and tagline
+     */
+    200: HeaderText;
+};
+
+export type PublicHeaderResponse = PublicHeaderResponses[keyof PublicHeaderResponses];
 
 export type InquireData = {
     body: Inquiry;
