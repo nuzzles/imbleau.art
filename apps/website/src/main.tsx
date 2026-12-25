@@ -29,7 +29,7 @@ if (site.draft) {
                 ? "Bio preview"
                 : artistPage === "cv"
                   ? "CV preview"
-                  : "Gallery admin") + " · RoseLynn Imbleau"
+                  : "Gallery admin") + " · Roselynn Imbleau"
     window.addEventListener("pageshow", (event) => {
         if (event.persisted) location.reload()
     })
@@ -49,6 +49,7 @@ async function start() {
     // Public image requests check publication independently of the catalog.
     if (painting && /^[0-9a-f-]{36}$/.test(painting)) prioritize(paintingSources(site, { id: painting }))
     if (site.draft) await site.authorize(token)
+    const header = site.header().catch(() => undefined)
     const profile = about ? await site.profile() : undefined
     const page = artistPage ? await site.page(artistPage) : undefined
     const guide = setup ? await site.guide() : undefined
@@ -63,6 +64,7 @@ async function start() {
     const { show } = await ui
     show({
         site,
+        initialHeader: await header,
         works,
         about,
         contact,

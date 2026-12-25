@@ -36,6 +36,8 @@ import { Share } from "./Share"
 import { Setup } from "./Setup"
 import type { Action, PagePreview, ProfilePreview, SetupGuide } from "../generated/api"
 import { Footer, Signature } from "./Artist"
+import { HeaderEditor } from "./HeaderEditor"
+import type { HeaderPreview } from "../generated/api"
 
 function Badge({ work }: { work: Work }) {
     if (work.visibility === "archived")
@@ -432,6 +434,7 @@ function matches(w: Work, value: VisibilityFilter) {
 export function Portfolio({
     site,
     works: original,
+    initialHeader,
     profile,
     page,
     guide,
@@ -444,6 +447,7 @@ export function Portfolio({
     works: Work[]
     profile?: ProfilePreview
     page?: PagePreview
+    initialHeader?: HeaderPreview
     guide?: SetupGuide
     daily?: Selection
     initial?: string | null
@@ -457,6 +461,7 @@ export function Portfolio({
     const suffix = site.localPreview ? "?draft" : ""
     const home = "/" + suffix
     const [works, setWorks] = useState(original)
+    const [header, setHeader] = useState(initialHeader)
     const [notice, setNotice] = useState("")
     const first = works.find((w) => w.id === initial)
     const [visibility, setVisibility] = useState<VisibilityFilter>(
@@ -470,11 +475,11 @@ export function Portfolio({
     useLayoutEffect(() => {
         if (site.draft || about || daily) return
         if (active) {
-            document.title = active.details.title + " · RoseLynn Imbleau"
+            document.title = active.details.title + " · Roselynn Imbleau"
             history.replaceState(null, "", "/painting/" + active.id)
         } else if (location.pathname.startsWith("/painting/") && (!initial || first)) {
             history.replaceState(null, "", "/")
-            document.title = "RoseLynn Imbleau - Fine art"
+            document.title = "Roselynn Imbleau - Fine art"
         }
     }, [active, first, initial, site.draft, about, daily])
     const [logoutFailed, setLogoutFailed] = useState(false)
@@ -525,6 +530,7 @@ export function Portfolio({
                                 Add painting
                             </button>
                         )}
+                        <HeaderEditor site={site} preview={header} change={setHeader} />
                         <a aria-current={guide ? "page" : undefined} href={"/mcp" + suffix}>
                             MCP setup
                         </a>
@@ -535,8 +541,10 @@ export function Portfolio({
             )}
             <header>
                 <a id="brand" href={home}>
-                    <Signature />
-                    <span className="fine">Fine art</span>
+                    <Signature name={header?.header.name} />
+                    {(header?.header.tagline ?? "Fine art") && (
+                        <span className="fine">{header?.header.tagline ?? "Fine art"}</span>
+                    )}
                 </a>
                 <nav aria-label="Main">
                     <a href={home} aria-current={!about && !page && !guide && !daily && !contact ? "page" : undefined}>
@@ -572,9 +580,9 @@ export function Portfolio({
             ) : contact ? (
                 <main className="contact-page" id="content">
                     <div>
-                        <h1>Contact RoseLynn</h1>
+                        <h1>Contact Roselynn</h1>
                         <p>
-                            Have a question about a painting? Include its title so RoseLynn knows which work you’re
+                            Have a question about a painting? Include its title so Roselynn knows which work you’re
                             interested in.
                         </p>
                     </div>
@@ -586,7 +594,7 @@ export function Portfolio({
                 <About home={home} site={site} initial={profile} />
             ) : (
                 <main id="content">
-                    <h1 className="sr-only">RoseLynn Imbleau - Fine art</h1>
+                    <h1 className="sr-only">Roselynn Imbleau - Fine art</h1>
                     {site.draft && (
                         <div className="feedback" role="status">
                             {notice}
@@ -632,7 +640,7 @@ export function Portfolio({
                             <p>
                                 {site.draft
                                     ? "Choose a different filter or select Add painting above."
-                                    : "For questions about a painting, please get in touch with RoseLynn."}
+                                    : "For questions about a painting, please get in touch with Roselynn."}
                             </p>
                             {!site.draft && (
                                 <a className="solid" href="/contact">

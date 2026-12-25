@@ -1,6 +1,6 @@
 {
     "specVersion": "0.9",
-    "host": { "displayName": "RoseLynn Imbleau" },
+    "host": { "displayName": "Roselynn Imbleau" },
     "entries": [
         {
             "identifier": "urn:air:imbleau.art:today",
@@ -21,10 +21,10 @@
         {
             "identifier": "urn:air:imbleau.art:artist",
             "type": "application/json",
-            "displayName": "About RoseLynn Imbleau",
+            "displayName": "About Roselynn Imbleau",
             "url": "https://api.imbleau.art/gallery/profile",
             "description": "The artist’s current public biography.",
-            "representativeQueries": ["Who is RoseLynn Imbleau?", "What is RoseLynn’s artistic practice?"]
+            "representativeQueries": ["Who is Roselynn Imbleau?", "What is Roselynn’s artistic practice?"]
         }
     ]
 }

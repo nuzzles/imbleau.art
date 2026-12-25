@@ -9,7 +9,7 @@ export function Inquiry({ site, work }: { site: Gallery; work?: Work }) {
             <div role="status" className="message">
                 <Check size={32} />
                 <h2 id="dialog-title">Thank you</h2>
-                <p>Your message is on its way to RoseLynn.</p>
+                <p>Your message is on its way to Roselynn.</p>
             </div>
         )
     return (
