@@ -88,16 +88,16 @@ pub async fn deliver(app: &Shared, email: &str, mail: Mail) -> Result<StatusCode
         // Local development must never deliver mail.
         return Ok(StatusCode::ACCEPTED);
     };
-    let (kind, claim) = match mail {
-        Mail::Setup => ("setup", email.to_string()),
-        Mail::Preview => ("preview", format!("preview:{email}")),
+    let (kind, setup_mailbox) = match mail {
+        Mail::Setup => ("setup", Some(email)),
+        Mail::Preview => ("preview", None),
     };
     let mut db = app.db.connect().await?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|_| Error::Internal)?
         .as_secs() as i64;
-    if !db::recovery::claim(&mut db, &claim, now).await? {
+    if !db::recovery::claim(&mut db, setup_mailbox, now).await? {
         tracing::info!(kind, "Gallery mail rate limited");
         return Ok(StatusCode::TOO_MANY_REQUESTS);
     }
@@ -126,8 +126,10 @@ pub async fn deliver(app: &Shared, email: &str, mail: Mail) -> Result<StatusCode
                 "SES submission failed"
             );
             // On a timeout the message may already be in flight.
-            if status.is_some_and(|code| (400..500).contains(&code)) {
-                db::recovery::release_rejected(&mut db, &claim, now).await?;
+            if let Some(mailbox) = setup_mailbox
+                && status.is_some_and(|code| (400..500).contains(&code))
+            {
+                db::recovery::release_rejected_setup(&mut db, mailbox, now).await?;
             }
             return Err(Error::Internal);
         }

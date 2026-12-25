@@ -1,10 +1,16 @@
-const ADDRESS_COOLDOWN: i64 = 900;
+const GLOBAL_COOLDOWN: i64 = 30;
+const SETUP_ADDRESS_COOLDOWN: i64 = 900;
 
-pub async fn claim(db: &mut sqlx::PgConnection, email: &str, now: i64) -> anyhow::Result<bool> {
-    // A shared cooldown bounds alias abuse. Both claims commit together.
+pub async fn claim(
+    db: &mut sqlx::PgConnection,
+    setup_mailbox: Option<&str>,
+    now: i64,
+) -> anyhow::Result<bool> {
     use sqlx::Connection;
     let mut tx = db.begin().await?;
-    for (name, seconds) in [("global", 30), (email, ADDRESS_COOLDOWN)] {
+    let global = ("global", GLOBAL_COOLDOWN);
+    let mailbox = setup_mailbox.map(|email| (email, SETUP_ADDRESS_COOLDOWN));
+    for (name, seconds) in std::iter::once(global).chain(mailbox) {
         let updated = sqlx::query_file!("sql/recovery/claim.sql", name, now + seconds, now)
             .execute(&mut *tx)
             .await?;
@@ -22,7 +28,7 @@ pub async fn claim(db: &mut sqlx::PgConnection, email: &str, now: i64) -> anyhow
 }
 
 // Keep the shared limit, and never shorten a newer reservation.
-pub async fn release_rejected(
+pub async fn release_rejected_setup(
     db: &mut sqlx::PgConnection,
     email: &str,
     now: i64,
@@ -31,7 +37,7 @@ pub async fn release_rejected(
         "sql/recovery/release_rejected.sql",
         now,
         email,
-        now + ADDRESS_COOLDOWN
+        now + SETUP_ADDRESS_COOLDOWN
     )
     .execute(db)
     .await?;
@@ -51,16 +57,21 @@ mod tests {
         sqlx::raw_sql(include_str!("../tests/sql/recovery.sql"))
             .execute(&mut db)
             .await?;
-        assert!(claim(&mut db, "one", 100).await?);
-        assert!(!claim(&mut db, "two", 129).await?);
-        assert!(!claim(&mut db, "one", 130).await?);
-        assert!(claim(&mut db, "two", 130).await?);
-        assert!(claim(&mut db, "one", 1000).await?);
-        release_rejected(&mut db, "one", 1000).await?;
-        assert!(!claim(&mut db, "one", 1029).await?);
-        assert!(claim(&mut db, "one", 1030).await?);
-        release_rejected(&mut db, "one", 1000).await?;
-        assert!(!claim(&mut db, "one", 1060).await?);
+        assert!(claim(&mut db, Some("one"), 100).await?);
+        assert!(!claim(&mut db, Some("two"), 129).await?);
+        assert!(!claim(&mut db, Some("one"), 130).await?);
+        assert!(claim(&mut db, None, 130).await?);
+        assert!(!claim(&mut db, None, 159).await?);
+        assert!(claim(&mut db, None, 160).await?);
+        assert!(!claim(&mut db, Some("two"), 189).await?);
+        assert!(claim(&mut db, Some("two"), 190).await?);
+        assert!(!claim(&mut db, Some("one"), 999).await?);
+        assert!(claim(&mut db, Some("one"), 1000).await?);
+        release_rejected_setup(&mut db, "one", 1000).await?;
+        assert!(!claim(&mut db, Some("one"), 1029).await?);
+        assert!(claim(&mut db, Some("one"), 1030).await?);
+        release_rejected_setup(&mut db, "one", 1000).await?;
+        assert!(!claim(&mut db, Some("one"), 1060).await?);
         Ok(())
     }
 }

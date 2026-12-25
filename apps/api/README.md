@@ -98,7 +98,9 @@ photo locally. Direct HTTP MCP clients must supply the file as base64 themselves
 
 Open the gallery, enter your `imbleau.art` address
 and choose **Email me a sign-in link**. Open the email on the device you want
-to use. The link works once and expires in 15 minutes. Keep it private. Anyone
+to use. If it doesn’t arrive, choose **Request another link**. Admin sign-in emails
+share a 30-second sending limit across mailboxes. Each link works once and expires
+in 15 minutes. Keep it private. Anyone
 with the unused link can edit paintings and the About page. The sign-in email contains
 no API key. Both email and MCP links issue the same editing session. Older read-only
 sessions and unused links are invalid after the switch to admin hosts.
