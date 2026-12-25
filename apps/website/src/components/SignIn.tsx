@@ -6,6 +6,7 @@ import { Signature } from "./Artist"
 export function SignIn({ site, expired }: { site: Gallery; expired: boolean }) {
     const [sending, setSending] = useState(false)
     const [sent, setSent] = useState(false)
+    const [address, setAddress] = useState("")
     const [error, setError] = useState(
         expired ? "This link has expired or was already used. Request a new link below." : ""
     )
@@ -17,7 +18,7 @@ export function SignIn({ site, expired }: { site: Gallery; expired: boolean }) {
                     <MailCheck size={32} />
                     <h1>Check your email</h1>
                     <p>Open the link in your email to manage your gallery. It works once and expires in 15 minutes.</p>
-                    <button onClick={() => setSent(false)}>Use another email address</button>
+                    <button onClick={() => setSent(false)}>Request another link</button>
                 </div>
             ) : (
                 <form
@@ -29,10 +30,11 @@ export function SignIn({ site, expired }: { site: Gallery; expired: boolean }) {
                         setError("")
                         try {
                             const status = await site.requestLink(email)
-                            if (status === 202) setSent(true)
-                            else if (status === 400) setError("Use an email address ending in @imbleau.art.")
-                            else if (status === 429)
-                                setError("Please check your inbox, or wait 15 minutes before trying again.")
+                            if (status === 202) {
+                                setAddress(email)
+                                setSent(true)
+                            } else if (status === 400) setError("Use an email address ending in @imbleau.art.")
+                            else if (status === 429) setError("Please check your inbox, or try again in 30 seconds.")
                             else setError("We couldn’t send the link. Please try again.")
                         } catch {
                             setError("We couldn’t reach the gallery. Please try again.")
@@ -49,6 +51,7 @@ export function SignIn({ site, expired }: { site: Gallery; expired: boolean }) {
                         <input
                             type="email"
                             name="email"
+                            defaultValue={address}
                             autoComplete="email"
                             autoCapitalize="none"
                             required
