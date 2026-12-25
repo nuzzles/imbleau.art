@@ -89,10 +89,12 @@ export function gallery(host: string, preview = false) {
             if (!data) throw new Error("unavailable")
             return data
         },
-        async authorize(token: string | null) {
-            if (!draft) return
-            if (token) await exchange({ ...options, body: { token } })
-            else if (!(await signedIn(options)).data) throw new Error("locked")
+        async claimLink(token: string) {
+            if (!draft) throw new Error("locked")
+            await exchange({ ...options, body: { token } })
+        },
+        async requireSession() {
+            if (draft && !(await signedIn(options)).data) throw new Error("locked")
         },
         async profile(): Promise<ProfilePreview> {
             if (draft) return (await adminProfile(options)).data
@@ -137,8 +139,7 @@ export function gallery(host: string, preview = false) {
             const { response } = await requestDraftLink({ client, body: { email } })
             return response?.status
         },
-        async load(token: string | null) {
-            if (draft && token) await this.authorize(token)
+        async load() {
             const works: Work[] = []
             for (;;) {
                 const after = works.at(-1)?.id

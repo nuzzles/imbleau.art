@@ -3,6 +3,42 @@ import { ArrowRight, LockKeyhole, MailCheck } from "lucide-react"
 import type { Gallery } from "../gallery"
 import { Signature } from "./Artist"
 
+export function ConfirmSignIn({ onConfirm }: { onConfirm: () => Promise<void> }) {
+    const [busy, setBusy] = useState(false)
+    const [failed, setFailed] = useState(false)
+    return (
+        <main className="notice sign-in">
+            <Signature />
+            <div className="confirmation">
+                <LockKeyhole size={28} aria-hidden="true" />
+                <h1>Gallery admin</h1>
+                <p>
+                    Sign in on this device to manage your gallery. Your link stays unused until you choose to sign in.
+                </p>
+                <button
+                    type="button"
+                    className="solid"
+                    disabled={busy}
+                    onClick={async () => {
+                        if (busy) return
+                        setBusy(true)
+                        setFailed(false)
+                        try {
+                            await onConfirm()
+                        } catch {
+                            setBusy(false)
+                            setFailed(true)
+                        }
+                    }}
+                >
+                    {busy ? "Signing in…" : "Sign in to gallery"} <ArrowRight size={18} aria-hidden="true" />
+                </button>
+                {failed && <p role="alert">Couldn’t reach the gallery. Please try again.</p>}
+            </div>
+        </main>
+    )
+}
+
 export function SignIn({ site, expired }: { site: Gallery; expired: boolean }) {
     const [sending, setSending] = useState(false)
     const [sent, setSent] = useState(false)
@@ -17,7 +53,10 @@ export function SignIn({ site, expired }: { site: Gallery; expired: boolean }) {
                 <div role="status" className="confirmation">
                     <MailCheck size={32} />
                     <h1>Check your email</h1>
-                    <p>Open the link in your email to manage your gallery. It works once and expires in 15 minutes.</p>
+                    <p>
+                        Open the email link and choose Sign in to gallery. The link works once and expires in 15
+                        minutes.
+                    </p>
                     <button onClick={() => setSent(false)}>Request another link</button>
                 </div>
             ) : (

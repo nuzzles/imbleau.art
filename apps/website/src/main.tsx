@@ -48,13 +48,13 @@ function prioritize(sources: { sizes: string; srcSet: string }) {
 async function start() {
     // Public image requests check publication independently of the catalog.
     if (painting && /^[0-9a-f-]{36}$/.test(painting)) prioritize(paintingSources(site, { id: painting }))
-    if (site.draft) await site.authorize(token)
+    if (site.draft) await site.requireSession()
     const header = site.header().catch(() => undefined)
     const profile = about ? await site.profile() : undefined
     const page = artistPage ? await site.page(artistPage) : undefined
     const guide = setup ? await site.guide() : undefined
     const daily = !site.draft && route === "/today" ? await site.today(query) : undefined
-    const works = about || page || contact || setup || daily ? [] : await site.load(null)
+    const works = about || page || contact || setup || daily ? [] : await site.load()
     // Start the largest image as soon as the catalog arrives, alongside React.
     if (daily && typeof daily !== "string") {
         document.title = daily.title + " · Painting of the day · " + daily.artist
@@ -75,7 +75,24 @@ async function start() {
         initial: site.draft ? fragment.get("painting") : painting,
     })
 }
-start().catch(async (error) => {
-    const { unavailable } = await ui
-    unavailable(site, site.draft && error.message === "locked", Boolean(token))
-})
+function openGallery() {
+    return start().catch(async (error) => {
+        const { unavailable } = await ui
+        unavailable(site, site.draft && error.message === "locked", false)
+    })
+}
+
+if (token) {
+    void ui.then(({ confirmAccess, unavailable }) => {
+        confirmAccess(async () => {
+            try {
+                await site.claimLink(token)
+            } catch (error) {
+                if (!(error instanceof Error) || error.message !== "locked") throw error
+                unavailable(site, true, true)
+                return
+            }
+            await openGallery()
+        })
+    })
+} else void openGallery()
