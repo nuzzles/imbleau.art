@@ -178,6 +178,9 @@ test("moves the biography to About and keeps the shared footer on both pages", (
     expect(about).toContain("About the artist</h1>")
     expect(about).not.toMatch(/opening soon|Featured paintings/)
     for (const page of [home, about]) {
+        expect(page.match(/href="\/about"/g)).toHaveLength(1)
+        expect(page).toMatch(/<footer>.*href="\/about"/)
+        expect(page).toMatch(/<header>.*href="\/bio">Bio<\/a>.*href="\/cv">CV<\/a>.*<\/header>/)
         expect(page.match(/href="\/today"/g)).toHaveLength(1)
         expect(page).toMatch(/<footer>.*href="\/today">Today<\/a>/)
         expect(page).toContain("To the top")
@@ -186,6 +189,26 @@ test("moves the biography to About and keeps the shared footer on both pages", (
         expect(page).toContain("Instagram")
         expect(page).toContain("Facebook")
         expect(page).toContain("X (Twitter)")
+    }
+})
+
+test("links each artist page to its own public or editable view", () => {
+    for (const page of ["bio", "cv"] as const) {
+        for (const admin of [false, true]) {
+            const html = renderToStaticMarkup(
+                <Portfolio
+                    site={gallery("localhost", admin)}
+                    works={[]}
+                    page={{ page, revision: 1, has_draft: false, text: page === "bio" ? "A biography." : null }}
+                />
+            )
+            expect(html).toContain(`href="/${page}${admin ? "?draft" : ""}" aria-current="page"`)
+            expect(html.includes("page controls")).toBe(admin)
+            expect(html).not.toContain("Add painting")
+            expect(html).toContain(
+                page === "bio" ? "A biography." : admin ? "Download preview (PDF)" : "Download CV (PDF)"
+            )
+        }
     }
 })
 

@@ -73,21 +73,21 @@ impl App {
     }
 
     pub(crate) async fn read_preview(&self, photo: &str) -> Result<Vec<u8>> {
-        self.read_image(format!("{photo}/preview.jpg")).await
+        self.read_asset(format!("{photo}/preview.jpg")).await
     }
 
     pub(crate) async fn display(&self, photo: &str, size: Option<u32>) -> Result<Vec<u8>> {
         let Some(edge) = size else {
             return self.read_preview(photo).await;
         };
-        match self.read_image(format!("{photo}/{edge}.jpg")).await {
+        match self.read_asset(format!("{photo}/{edge}.jpg")).await {
             Ok(bytes) => Ok(bytes),
             // Old uploads can still be served while the backfill runs.
             Err(_) => thumbnail(self.read_preview(photo).await?, edge),
         }
     }
 
-    async fn read_image(&self, key: String) -> Result<Vec<u8>> {
+    pub(crate) async fn read_asset(&self, key: String) -> Result<Vec<u8>> {
         if let Some(cloud) = &self.aws {
             let response = cloud
                 .s3
@@ -141,28 +141,39 @@ impl App {
         files.push(("original".to_owned(), bytes, "application/octet-stream"));
         files.push(("preview.jpg".to_owned(), jpeg, "image/jpeg"));
         for (suffix, data, mime) in files {
-            let key = format!("{photo_id}/{suffix}");
-            if let Some(cloud) = &self.aws {
-                cloud
-                    .s3
-                    .put_object()
-                    .bucket(&cloud.bucket)
-                    .key(key)
-                    .body(data.into())
-                    .content_type(mime)
-                    .send()
-                    .await
-                    .map_err(|_| Error::Internal)?;
-            } else {
-                tokio::fs::create_dir_all(format!("target/photos/{photo_id}"))
-                    .await
-                    .map_err(|_| Error::Internal)?;
-                tokio::fs::write(format!("target/photos/{key}"), data)
-                    .await
-                    .map_err(|_| Error::Internal)?;
-            }
+            self.write_asset(&photo_id, &suffix, data, mime).await?;
         }
         Ok(photo_id)
+    }
+
+    pub(crate) async fn write_asset(
+        &self,
+        folder: &str,
+        filename: &str,
+        data: Vec<u8>,
+        mime: &str,
+    ) -> Result<()> {
+        let key = format!("{folder}/{filename}");
+        if let Some(cloud) = &self.aws {
+            cloud
+                .s3
+                .put_object()
+                .bucket(&cloud.bucket)
+                .key(key)
+                .body(data.into())
+                .content_type(mime)
+                .send()
+                .await
+                .map_err(|_| Error::Internal)?;
+        } else {
+            tokio::fs::create_dir_all(format!("target/photos/{folder}"))
+                .await
+                .map_err(|_| Error::Internal)?;
+            tokio::fs::write(format!("target/photos/{key}"), data)
+                .await
+                .map_err(|_| Error::Internal)?;
+        }
+        Ok(())
     }
 }
 

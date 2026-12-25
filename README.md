@@ -7,6 +7,8 @@
 
 [Browse her gallery](https://imbleau.art) or [see today’s painting](https://imbleau.art/today).
 
+See [editing the artist pages](docs/artist-pages.md) for the Bio and CV publishing workflow.
+
 ## Development
 
 The [website](apps/website) uses React, TypeScript, and Vite. A [Rust API](apps/api/README.md)

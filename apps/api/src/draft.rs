@@ -280,6 +280,17 @@ pub fn routes(app: &Shared) -> Router<Shared> {
     };
     let photo_limit = DefaultBodyLimit::max(crate::photos::MAX * 4 / 3 + 32768);
     Router::new()
+        .route(
+            "/draft/pages/{page}",
+            get(crate::pages::admin_page)
+                .post(crate::pages::save_page)
+                .layer(photo_limit),
+        )
+        .route(
+            "/draft/pages/{page}/decision",
+            post(crate::pages::decide_page),
+        )
+        .route("/draft/cv.pdf", get(crate::pages::admin_cv))
         .route("/draft/paintings", post(add_painting).layer(photo_limit))
         .route("/draft/painting", post(save_painting).layer(photo_limit))
         .route(

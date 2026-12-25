@@ -6,6 +6,8 @@ export type ClientOptions = {
 
 export type Action = 'sell' | 'undo_sale' | 'delete' | 'restore';
 
+export type ArtistPage = 'bio' | 'cv';
+
 export type Availability = 'available' | 'on_request' | 'sold' | 'reserved' | 'gallery' | 'private';
 
 export type Biography = {
@@ -71,6 +73,19 @@ export type NewPainting = PaintingInfo & {
      * Date the artist painted the work, in YYYY-MM-DD format.
      */
     painted_on: string;
+};
+
+export type PageEdit = {
+    pdf_base64?: string | null;
+    revision: number;
+    text?: string | null;
+};
+
+export type PagePreview = {
+    has_draft: boolean;
+    page: ArtistPage;
+    revision: number;
+    text?: string | null;
 };
 
 export type Painting = {
@@ -189,6 +204,19 @@ export type DraftCatalogResponses = {
 
 export type DraftCatalogResponse = DraftCatalogResponses[keyof DraftCatalogResponses];
 
+export type AdminCvData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/draft/cv.pdf';
+};
+
+export type AdminCvResponses = {
+    200: Blob | File;
+};
+
+export type AdminCvResponse = AdminCvResponses[keyof AdminCvResponses];
+
 export type LogoutData = {
     body?: never;
     path?: never;
@@ -204,6 +232,69 @@ export type LogoutResponses = {
 };
 
 export type LogoutResponse = LogoutResponses[keyof LogoutResponses];
+
+export type AdminPageData = {
+    body?: never;
+    path: {
+        page: ArtistPage;
+    };
+    query?: never;
+    url: '/draft/pages/{page}';
+};
+
+export type AdminPageResponses = {
+    200: PagePreview;
+};
+
+export type AdminPageResponse = AdminPageResponses[keyof AdminPageResponses];
+
+export type SavePageData = {
+    body: PageEdit;
+    path: {
+        page: ArtistPage;
+    };
+    query?: never;
+    url: '/draft/pages/{page}';
+};
+
+export type SavePageErrors = {
+    /**
+     * Invalid page content
+     */
+    400: unknown;
+    /**
+     * Stale revision
+     */
+    409: unknown;
+};
+
+export type SavePageResponses = {
+    200: PagePreview;
+};
+
+export type SavePageResponse = SavePageResponses[keyof SavePageResponses];
+
+export type DecidePageData = {
+    body: ProfileDecision;
+    path: {
+        page: ArtistPage;
+    };
+    query?: never;
+    url: '/draft/pages/{page}/decision';
+};
+
+export type DecidePageErrors = {
+    /**
+     * Stale revision
+     */
+    409: unknown;
+};
+
+export type DecidePageResponses = {
+    200: PagePreview;
+};
+
+export type DecidePageResponse = DecidePageResponses[keyof DecidePageResponses];
 
 export type SavePaintingData = {
     body: PaintingEdit;
@@ -567,6 +658,19 @@ export type GalleryCatalogResponses = {
 
 export type GalleryCatalogResponse = GalleryCatalogResponses[keyof GalleryCatalogResponses];
 
+export type PublicCvData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/gallery/cv.pdf';
+};
+
+export type PublicCvResponses = {
+    200: Blob | File;
+};
+
+export type PublicCvResponse = PublicCvResponses[keyof PublicCvResponses];
+
 export type InquireData = {
     body: Inquiry;
     path?: never;
@@ -599,6 +703,21 @@ export type InquireResponses = {
      */
     202: unknown;
 };
+
+export type PublicPageData = {
+    body?: never;
+    path: {
+        page: ArtistPage;
+    };
+    query?: never;
+    url: '/gallery/pages/{page}';
+};
+
+export type PublicPageResponses = {
+    200: PagePreview;
+};
+
+export type PublicPageResponse = PublicPageResponses[keyof PublicPageResponses];
 
 export type PublicProfileData = {
     body?: never;

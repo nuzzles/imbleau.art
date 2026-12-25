@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE artist_profile\nSET revision = revision + 1, published = $1, draft = $2\nWHERE id = $4 AND revision = $3;\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c327e89dbfc2ea61ace5762d073d887699f6f0aed5551fa82cc84b0e59563a81"
+}

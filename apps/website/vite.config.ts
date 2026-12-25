@@ -12,24 +12,28 @@ const api =
         ? "https://api-" + environment + ".imbleau.art"
         : "https://api.imbleau.art")
 
-function metadata(page: "gallery" | "about" | "today" | "contact") {
+const pages = {
+    gallery: [
+        artist + " - Fine art",
+        `Explore original paintings by ${artist}, from coastal landscapes to abstract works. Browse prices, availability and contact the artist.`,
+    ],
+    about: [
+        "About the artist - " + artist,
+        `Meet ${artist} and discover the artist behind the landscapes and abstract paintings.`,
+    ],
+    bio: ["Artist biography - " + artist, `Read the artist biography of ${artist}.`],
+    cv: ["Artist CV - " + artist, `Download the artist CV of ${artist} as a PDF.`],
+    today: [
+        "Painting of the day - " + artist,
+        `Discover a painting by ${artist} each day. Share a favorite or revisit a past selection by date.`,
+    ],
+    contact: [`Contact ${artist} - Fine art`, `Contact ${artist} about her paintings, availability and pricing.`],
+}
+
+function metadata(page: keyof typeof pages) {
     const about = page === "about"
-    const today = page === "today"
     const contact = page === "contact"
-    const title = contact
-        ? "Contact RoseLynn Imbleau - Fine art"
-        : today
-          ? "Painting of the day - " + artist
-          : about
-            ? "About the artist - " + artist
-            : artist + " - Fine art"
-    const description = contact
-        ? "Contact RoseLynn Imbleau about her paintings, availability and pricing."
-        : today
-          ? "Discover a painting by RoseLynn Imbleau each day. Share a favorite or revisit a past selection by date."
-          : about
-            ? "Meet RoseLynn Imbleau and discover the artist behind the landscapes and abstract paintings."
-            : "Explore original paintings by RoseLynn Imbleau, from coastal landscapes to abstract works. Browse prices, availability and contact the artist."
+    const [title, description] = pages[page]
     const url = origin + (page === "gallery" ? "" : "/" + page)
     const person = {
         "@type": "Person",
@@ -45,7 +49,7 @@ function metadata(page: "gallery" | "about" | "today" | "contact") {
     }
     const schema = {
         "@context": "https://schema.org",
-        "@type": contact ? "ContactPage" : today ? "WebPage" : about ? "ProfilePage" : "CollectionPage",
+        "@type": contact ? "ContactPage" : about ? "ProfilePage" : page === "gallery" ? "CollectionPage" : "WebPage",
         name: title,
         url,
         description,
@@ -110,6 +114,8 @@ export default defineConfig({
                 }
                 writeFileSync(file, render(metadata("gallery")))
                 writeFileSync(join(dist, "contact.html"), render(metadata("contact")))
+                for (const page of ["bio", "cv"] as const)
+                    writeFileSync(join(dist, page + ".html"), render(metadata(page)))
                 writeFileSync(join(dist, "about.html"), render(metadata("about") + portraitHint))
                 writeFileSync(
                     join(dist, "today.html"),

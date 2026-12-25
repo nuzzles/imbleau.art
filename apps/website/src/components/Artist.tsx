@@ -82,7 +82,7 @@ export function Footer({
     site,
 }: {
     home: string
-    about: string
+    about: boolean
     today: boolean
     contact: boolean
     site: Gallery
@@ -106,7 +106,9 @@ export function Footer({
             </div>
             <nav aria-label="Footer">
                 <a href={home}>Gallery</a>
-                <a href={about}>About</a>
+                <a href={site.localPreview ? "/about?draft" : "/about"} aria-current={about ? "page" : undefined}>
+                    About
+                </a>
                 {!site.draft && (
                     <>
                         <a href="/contact" aria-current={contact ? "page" : undefined}>

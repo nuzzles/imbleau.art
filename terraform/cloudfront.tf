@@ -102,7 +102,11 @@ resource "aws_cloudfront_function" "mirror_request" {
             body: "User-agent: *\nDisallow: /\n"
           };
         }
-        if (["/", "/index.html", "/about", "/about/", "/mcp", "/mcp/"].indexOf(request.uri) >= 0) request.uri = "/admin.html";
+        if (["/", "/index.html", "/about", "/about/", "/bio", "/bio/", "/cv", "/cv/", "/mcp", "/mcp/"].indexOf(request.uri) >= 0) request.uri = "/admin.html";
+      } else if (request.uri === "/bio" || request.uri === "/bio/") {
+        request.uri = "/bio.html";
+      } else if (request.uri === "/cv" || request.uri === "/cv/") {
+        request.uri = "/cv.html";
       } else if (request.uri === "/about" || request.uri === "/about/") {
         request.uri = "/about.html";
       } else if (request.uri === "/contact" || request.uri === "/contact/") {

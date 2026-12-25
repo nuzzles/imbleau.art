@@ -1,5 +1,13 @@
 import {
     adminProfile,
+    adminPage,
+    publicPage,
+    savePage,
+    decidePage,
+    adminCv,
+    type PublicCvData,
+    type ArtistPage,
+    type PageEdit,
     publicProfile,
     saveProfile,
     decideProfile,
@@ -84,6 +92,13 @@ export function gallery(host: string, preview = false) {
             if (draft) return (await adminProfile(options)).data
             return { profile: (await publicProfile(options)).data, has_draft: false, revision: 0 }
         },
+        page: async (page: ArtistPage) => (await (draft ? adminPage : publicPage)({ ...options, path: { page } })).data,
+        savePage: async (page: ArtistPage, body: PageEdit) =>
+            (await savePage({ ...options, path: { page }, body })).data,
+        decidePage: async (page: ArtistPage, body: ProfileDecision) =>
+            (await decidePage({ ...options, path: { page }, body })).data,
+        cvUrl: client.buildUrl<PublicCvData>({ url: "/gallery/cv.pdf" }),
+        cvPreview: async () => (await adminCv({ ...options, parseAs: "blob" })).data,
         portrait: () =>
             draft
                 ? client.buildUrl<AdminPortraitData>({ url: "/draft/profile/portrait" })

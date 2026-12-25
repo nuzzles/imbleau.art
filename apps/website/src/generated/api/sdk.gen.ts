@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddPaintingData, AddPaintingErrors, AddPaintingResponses, AdminPortraitData, AdminPortraitErrors, AdminPortraitResponses, AdminProfileData, AdminProfileResponses, ChangeStatusData, ChangeStatusErrors, ChangeStatusResponses, CreateData, CreateErrors, CreateResponses, DailyArtData, DailyArtErrors, DailyArtResponses, DailyImageData, DailyImageErrors, DailyImageResponses, DecideProfileData, DecideProfileErrors, DecideProfileResponses, DraftCatalogData, DraftCatalogErrors, DraftCatalogResponses, DraftImageData, DraftImageErrors, DraftImageResponses, EditData, EditErrors, EditResponses, EmailSetupData, EmailSetupErrors, EmailSetupResponses, ExchangeData, ExchangeErrors, ExchangeResponses, ForgotData, ForgotErrors, ForgotResponses, GalleryCatalogData, GalleryCatalogResponses, GalleryImageData, GalleryImageErrors, GalleryImageResponses, GalleryWorkData, GalleryWorkErrors, GalleryWorkResponses, HealthData, HealthResponses, InquireData, InquireErrors, InquireResponses, ListData, ListErrors, ListResponses, LogoutData, LogoutResponses, McpData, McpErrors, McpResponses, PreviewData, PreviewErrors, PreviewResponses, PublicPortraitData, PublicPortraitErrors, PublicPortraitResponses, PublicProfileData, PublicProfileResponses, ReadData, ReadErrors, ReadResponses, RequestDraftLinkData, RequestDraftLinkErrors, RequestDraftLinkResponses, SavePaintingData, SavePaintingErrors, SavePaintingResponses, SaveProfileData, SaveProfileErrors, SaveProfileResponses, SetupGuideData, SetupGuideResponses, SignedInData, SignedInResponses, UploadData, UploadErrors, UploadResponses, WhoamiData, WhoamiErrors, WhoamiResponses } from './types.gen';
+import type { AddPaintingData, AddPaintingErrors, AddPaintingResponses, AdminCvData, AdminCvResponses, AdminPageData, AdminPageResponses, AdminPortraitData, AdminPortraitErrors, AdminPortraitResponses, AdminProfileData, AdminProfileResponses, ChangeStatusData, ChangeStatusErrors, ChangeStatusResponses, CreateData, CreateErrors, CreateResponses, DailyArtData, DailyArtErrors, DailyArtResponses, DailyImageData, DailyImageErrors, DailyImageResponses, DecidePageData, DecidePageErrors, DecidePageResponses, DecideProfileData, DecideProfileErrors, DecideProfileResponses, DraftCatalogData, DraftCatalogErrors, DraftCatalogResponses, DraftImageData, DraftImageErrors, DraftImageResponses, EditData, EditErrors, EditResponses, EmailSetupData, EmailSetupErrors, EmailSetupResponses, ExchangeData, ExchangeErrors, ExchangeResponses, ForgotData, ForgotErrors, ForgotResponses, GalleryCatalogData, GalleryCatalogResponses, GalleryImageData, GalleryImageErrors, GalleryImageResponses, GalleryWorkData, GalleryWorkErrors, GalleryWorkResponses, HealthData, HealthResponses, InquireData, InquireErrors, InquireResponses, ListData, ListErrors, ListResponses, LogoutData, LogoutResponses, McpData, McpErrors, McpResponses, PreviewData, PreviewErrors, PreviewResponses, PublicCvData, PublicCvResponses, PublicPageData, PublicPageResponses, PublicPortraitData, PublicPortraitErrors, PublicPortraitResponses, PublicProfileData, PublicProfileResponses, ReadData, ReadErrors, ReadResponses, RequestDraftLinkData, RequestDraftLinkErrors, RequestDraftLinkResponses, SavePageData, SavePageErrors, SavePageResponses, SavePaintingData, SavePaintingErrors, SavePaintingResponses, SaveProfileData, SaveProfileErrors, SaveProfileResponses, SetupGuideData, SetupGuideResponses, SignedInData, SignedInResponses, UploadData, UploadErrors, UploadResponses, WhoamiData, WhoamiErrors, WhoamiResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -31,6 +31,16 @@ export const draftCatalog = <ThrowOnError extends boolean = false>(options?: Opt
     ...options
 });
 
+export const adminCv = <ThrowOnError extends boolean = false>(options?: Options<AdminCvData, ThrowOnError>) => (options?.client ?? client).get<AdminCvResponses, unknown, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-gallery_admin',
+            type: 'apiKey'
+        }],
+    url: '/draft/cv.pdf',
+    ...options
+});
+
 /**
  * Revoke the current admin session.
  */
@@ -42,6 +52,44 @@ export const logout = <ThrowOnError extends boolean = false>(options?: Options<L
         }],
     url: '/draft/logout',
     ...options
+});
+
+export const adminPage = <ThrowOnError extends boolean = false>(options: Options<AdminPageData, ThrowOnError>) => (options.client ?? client).get<AdminPageResponses, unknown, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-gallery_admin',
+            type: 'apiKey'
+        }],
+    url: '/draft/pages/{page}',
+    ...options
+});
+
+export const savePage = <ThrowOnError extends boolean = false>(options: Options<SavePageData, ThrowOnError>) => (options.client ?? client).post<SavePageResponses, SavePageErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-gallery_admin',
+            type: 'apiKey'
+        }],
+    url: '/draft/pages/{page}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+export const decidePage = <ThrowOnError extends boolean = false>(options: Options<DecidePageData, ThrowOnError>) => (options.client ?? client).post<DecidePageResponses, DecidePageErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-gallery_admin',
+            type: 'apiKey'
+        }],
+    url: '/draft/pages/{page}/decision',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**
@@ -231,6 +279,8 @@ export const forgot = <ThrowOnError extends boolean = false>(options: Options<Fo
  */
 export const galleryCatalog = <ThrowOnError extends boolean = false>(options?: Options<GalleryCatalogData, ThrowOnError>) => (options?.client ?? client).get<GalleryCatalogResponses, unknown, ThrowOnError>({ url: '/gallery', ...options });
 
+export const publicCv = <ThrowOnError extends boolean = false>(options?: Options<PublicCvData, ThrowOnError>) => (options?.client ?? client).get<PublicCvResponses, unknown, ThrowOnError>({ url: '/gallery/cv.pdf', ...options });
+
 /**
  * Send an inquiry to the artist. Visitors cannot specify the recipient.
  */
@@ -242,6 +292,8 @@ export const inquire = <ThrowOnError extends boolean = false>(options: Options<I
         ...options.headers
     }
 });
+
+export const publicPage = <ThrowOnError extends boolean = false>(options: Options<PublicPageData, ThrowOnError>) => (options.client ?? client).get<PublicPageResponses, unknown, ThrowOnError>({ url: '/gallery/pages/{page}', ...options });
 
 export const publicProfile = <ThrowOnError extends boolean = false>(options?: Options<PublicProfileData, ThrowOnError>) => (options?.client ?? client).get<PublicProfileResponses, unknown, ThrowOnError>({ url: '/gallery/profile', ...options });
 
