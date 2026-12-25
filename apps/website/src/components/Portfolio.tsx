@@ -30,10 +30,11 @@ import { observeThumbnail } from "../thumbnails"
 import { Inquiry } from "./Inquiry"
 import { PaintingEditor } from "./PaintingEditor"
 import { About } from "./About"
+import { ArtistPageView } from "./ArtistPageView"
 import { Today, type Selection } from "./Today"
 import { Share } from "./Share"
 import { Setup } from "./Setup"
-import type { Action, ProfilePreview, SetupGuide } from "../generated/api"
+import type { Action, PagePreview, ProfilePreview, SetupGuide } from "../generated/api"
 import { Footer, Signature } from "./Artist"
 
 function Badge({ work }: { work: Work }) {
@@ -432,6 +433,7 @@ export function Portfolio({
     site,
     works: original,
     profile,
+    page,
     guide,
     daily,
     initial,
@@ -441,6 +443,7 @@ export function Portfolio({
     site: Gallery
     works: Work[]
     profile?: ProfilePreview
+    page?: PagePreview
     guide?: SetupGuide
     daily?: Selection
     initial?: string | null
@@ -453,7 +456,6 @@ export function Portfolio({
     }, [])
     const suffix = site.localPreview ? "?draft" : ""
     const home = "/" + suffix
-    const bio = "/about" + suffix
     const [works, setWorks] = useState(original)
     const [notice, setNotice] = useState("")
     const first = works.find((w) => w.id === initial)
@@ -496,7 +498,7 @@ export function Portfolio({
                     <span>
                         <LockKeyhole size={15} /> Gallery admin
                     </span>
-                    {!about && !guide && works.length > 0 && (
+                    {!about && !page && !guide && works.length > 0 && (
                         <div role="group" aria-label="Publication status" className="visibility">
                             {visibilityOptions.map(([value, name]) => {
                                 const count = works.filter((w) => matches(w, value)).length
@@ -517,7 +519,7 @@ export function Portfolio({
                         </div>
                     )}
                     <div>
-                        {!about && !guide && (
+                        {!about && !page && !guide && (
                             <button onClick={() => setOverlay({ kind: "edit" })}>
                                 <Plus size={17} />
                                 Add painting
@@ -537,11 +539,14 @@ export function Portfolio({
                     <span className="fine">Fine art</span>
                 </a>
                 <nav aria-label="Main">
-                    <a href={home} aria-current={!about && !guide && !daily && !contact ? "page" : undefined}>
+                    <a href={home} aria-current={!about && !page && !guide && !daily && !contact ? "page" : undefined}>
                         Gallery
                     </a>
-                    <a href={bio} aria-current={about ? "page" : undefined}>
-                        About
+                    <a href={"/bio" + suffix} aria-current={page?.page === "bio" ? "page" : undefined}>
+                        Bio
+                    </a>
+                    <a href={"/cv" + suffix} aria-current={page?.page === "cv" ? "page" : undefined}>
+                        CV
                     </a>
                     {!site.draft && (
                         <a href="/contact" aria-current={contact ? "page" : undefined}>
@@ -575,6 +580,8 @@ export function Portfolio({
                     </div>
                     <Inquiry site={site} />
                 </main>
+            ) : page ? (
+                <ArtistPageView site={site} initial={page} />
             ) : about && profile ? (
                 <About home={home} site={site} initial={profile} />
             ) : (
@@ -636,7 +643,7 @@ export function Portfolio({
                     )}
                 </main>
             )}
-            {!deferGallery && <Footer today={Boolean(daily)} site={site} home={home} about={bio} contact={contact} />}
+            {!deferGallery && <Footer today={Boolean(daily)} site={site} home={home} about={about} contact={contact} />}
             {overlay && (
                 <Modal
                     key={overlay.kind}

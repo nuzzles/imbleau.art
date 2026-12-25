@@ -45,7 +45,7 @@ pub struct ProfileEdit {
 
 #[derive(Deserialize, ToSchema, JsonSchema)]
 #[serde(rename_all = "snake_case")]
-enum Decision {
+pub(crate) enum Decision {
     Publish,
     Discard,
 }
@@ -53,8 +53,8 @@ enum Decision {
 #[derive(Deserialize, ToSchema, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProfileDecision {
-    revision: i64,
-    action: Decision,
+    pub(crate) revision: i64,
+    pub(crate) action: Decision,
 }
 
 impl Contents {

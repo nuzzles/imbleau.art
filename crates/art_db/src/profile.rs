@@ -1,6 +1,7 @@
 use crate::Database;
 
 pub struct Profile {
+    pub id: i64,
     pub revision: i64,
     pub published: String,
     pub draft: Option<String>,
@@ -8,8 +9,12 @@ pub struct Profile {
 
 impl Database {
     pub async fn profile(&self) -> anyhow::Result<Profile> {
+        self.artist_page(1).await
+    }
+
+    pub async fn artist_page(&self, id: i64) -> anyhow::Result<Profile> {
         let mut db = self.connect().await?;
-        Ok(sqlx::query_file_as!(Profile, "sql/profile/get.sql")
+        Ok(sqlx::query_file_as!(Profile, "sql/profile/get.sql", id)
             .fetch_one(&mut db)
             .await?)
     }
@@ -20,7 +25,8 @@ impl Database {
             "sql/profile/save.sql",
             &profile.published,
             profile.draft.as_deref(),
-            profile.revision
+            profile.revision,
+            profile.id
         )
         .execute(&mut db)
         .await?;

@@ -16,10 +16,20 @@ if (location.hash === "#about") history.replaceState(null, "", "/about" + locati
 const route = location.pathname.replace(/\/$/, "")
 const painting = !site.draft && route.startsWith("/painting/") ? route.slice("/painting/".length) : null
 const about = route === "/about"
+const artistPage = route === "/bio" ? "bio" : route === "/cv" ? "cv" : undefined
 const contact = !site.draft && route === "/contact"
 const setup = site.draft && route === "/mcp"
 if (site.draft) {
-    document.title = (setup ? "MCP setup" : about ? "About preview" : "Gallery admin") + " · RoseLynn Imbleau"
+    document.title =
+        (setup
+            ? "MCP setup"
+            : about
+              ? "About preview"
+              : artistPage === "bio"
+                ? "Bio preview"
+                : artistPage === "cv"
+                  ? "CV preview"
+                  : "Gallery admin") + " · RoseLynn Imbleau"
     window.addEventListener("pageshow", (event) => {
         if (event.persisted) location.reload()
     })
@@ -40,9 +50,10 @@ async function start() {
     if (painting && /^[0-9a-f-]{36}$/.test(painting)) prioritize(paintingSources(site, { id: painting }))
     if (site.draft) await site.authorize(token)
     const profile = about ? await site.profile() : undefined
+    const page = artistPage ? await site.page(artistPage) : undefined
     const guide = setup ? await site.guide() : undefined
     const daily = !site.draft && route === "/today" ? await site.today(query) : undefined
-    const works = about || contact || setup || daily ? [] : await site.load(null)
+    const works = about || page || contact || setup || daily ? [] : await site.load(null)
     // Start the largest image as soon as the catalog arrives, alongside React.
     if (daily && typeof daily !== "string") {
         document.title = daily.title + " · Painting of the day · " + daily.artist
@@ -56,6 +67,7 @@ async function start() {
         about,
         contact,
         profile,
+        page,
         guide,
         daily,
         initial: site.draft ? fragment.get("painting") : painting,

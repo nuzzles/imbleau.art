@@ -6,6 +6,8 @@
 
 - [Gallery](https://imbleau.art/): Browse paintings by collection and open a work for details.
 - [About the artist](https://imbleau.art/about): Read RoseLynn’s biography.
+- [Bio](https://imbleau.art/bio): Read the artist’s biography page.
+- [CV](https://imbleau.art/cv): Download the artist’s CV as a PDF.
 - [Contact RoseLynn](https://imbleau.art/contact): Send a message to the artist.
 - [Painting of the day](https://imbleau.art/today): Changes at midnight UTC. Use /painting/{id} to share an individual published work.
 

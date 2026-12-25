@@ -17,6 +17,8 @@ run "dev" {
     condition = (
       strcontains(aws_cloudfront_function.mirror_request.code, "/admin.html") &&
       strcontains(aws_cloudfront_function.mirror_request.code, "/about.html") &&
+      strcontains(aws_cloudfront_function.mirror_request.code, "/bio.html") &&
+      strcontains(aws_cloudfront_function.mirror_request.code, "/cv.html") &&
       strcontains(aws_cloudfront_function.mirror_request.code, "/contact.html") &&
       strcontains(aws_cloudfront_function.public_image.code, "clean.size") &&
       aws_cloudfront_cache_policy.images.max_ttl == 60 &&
