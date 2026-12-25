@@ -156,8 +156,7 @@ nav a[aria-current],
 nav :is(a, button):hover,
 footer button:hover,
 .year h3 a:hover,
-aside a,
-aside button:not([aria-pressed]) {
+.admin-actions > :is(a, button) {
     text-decoration: underline;
     text-underline-offset: 7px;
     text-decoration-thickness: 1px;
@@ -171,12 +170,19 @@ aside {
     font-size: 0.9rem;
 }
 aside > span,
-aside > div {
+.admin-actions,
+.visibility {
     display: flex;
     gap: 8px;
     align-items: center;
 }
-aside > div:last-child {
+.admin-toggle {
+    display: none;
+}
+.admin-tools {
+    display: contents;
+}
+.admin-actions {
     justify-content: end;
     gap: 0 16px;
     flex-wrap: wrap;
@@ -866,8 +872,16 @@ textarea {
         display: grid;
         grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
     }
-    aside > div:last-child {
+    .admin-actions {
         grid-column: 3;
+        grid-row: 1;
+    }
+    .visibility {
+        grid-column: 2;
+        grid-row: 1;
+    }
+    .admin-actions > :is(a, button):not(:first-child) > svg {
+        display: none;
     }
 }
 @media (max-width: 680px) {
@@ -983,9 +997,36 @@ textarea {
         gap: 0;
         flex-wrap: wrap;
     }
+    aside .admin-toggle {
+        display: inline-flex;
+        min-height: 48px;
+        padding-inline: 6px;
+    }
+    .admin-tools {
+        display: block;
+        width: 100%;
+        padding-bottom: 12px;
+        border-top: 1px solid #ffffff40;
+    }
+    .admin-toggle[aria-expanded="false"] + .admin-tools {
+        display: none;
+    }
+    .admin-actions {
+        display: grid;
+        justify-content: stretch;
+        gap: 0;
+    }
+    .admin-actions > :is(button, a) {
+        gap: 12px;
+        text-decoration: none;
+    }
+    .admin-actions > :is(button, a):hover {
+        text-decoration: underline;
+    }
     .visibility {
         width: 100%;
-        order: 1;
+        border-top: 1px solid #ffffff40;
+        padding-top: 8px;
     }
     .visibility button {
         flex: auto;
@@ -1016,7 +1057,7 @@ textarea {
     color: #893a23;
     text-align: left;
 }
-.confirmation button {
+.confirmation button:not(.solid) {
     text-decoration: underline;
     text-underline-offset: 5px;
 }

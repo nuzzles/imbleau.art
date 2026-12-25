@@ -7,7 +7,8 @@ import {
     Play,
     Pencil,
     Plus,
-    LockKeyhole,
+    Cable,
+    LogOut,
     X,
     Trash2,
     Expand,
@@ -37,6 +38,7 @@ import { Setup } from "./Setup"
 import type { Action, PagePreview, ProfilePreview, SetupGuide } from "../generated/api"
 import { Footer, Signature } from "./Artist"
 import { HeaderEditor } from "./HeaderEditor"
+import { AdminToolbar } from "./AdminToolbar"
 import type { HeaderPreview } from "../generated/api"
 
 function Badge({ work }: { work: Work }) {
@@ -499,10 +501,23 @@ export function Portfolio({
                 Skip to content
             </a>
             {site.draft && (
-                <aside>
-                    <span>
-                        <LockKeyhole size={15} /> Gallery admin
-                    </span>
+                <AdminToolbar>
+                    <div className="admin-actions">
+                        {!about && !page && !guide && (
+                            <button onClick={() => setOverlay({ kind: "edit" })}>
+                                <Plus size={17} aria-hidden="true" />
+                                Add painting
+                            </button>
+                        )}
+                        <HeaderEditor site={site} preview={header} change={setHeader} />
+                        <a aria-current={guide ? "page" : undefined} href={"/mcp" + suffix}>
+                            <Cable size={17} aria-hidden="true" /> MCP setup
+                        </a>
+                        <button onClick={signOut}>
+                            <LogOut size={17} aria-hidden="true" /> Sign out
+                        </button>
+                        {logoutFailed && <span role="alert">Couldn’t sign out. Please try again.</span>}
+                    </div>
                     {!about && !page && !guide && works.length > 0 && (
                         <div role="group" aria-label="Publication status" className="visibility">
                             {visibilityOptions.map(([value, name]) => {
@@ -523,21 +538,7 @@ export function Portfolio({
                             })}
                         </div>
                     )}
-                    <div>
-                        {!about && !page && !guide && (
-                            <button onClick={() => setOverlay({ kind: "edit" })}>
-                                <Plus size={17} />
-                                Add painting
-                            </button>
-                        )}
-                        <HeaderEditor site={site} preview={header} change={setHeader} />
-                        <a aria-current={guide ? "page" : undefined} href={"/mcp" + suffix}>
-                            MCP setup
-                        </a>
-                        <button onClick={signOut}>Sign out</button>
-                        {logoutFailed && <span role="alert">Try again</span>}
-                    </div>
-                </aside>
+                </AdminToolbar>
             )}
             <header>
                 <a id="brand" href={home}>

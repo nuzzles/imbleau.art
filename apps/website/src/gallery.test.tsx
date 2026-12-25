@@ -72,7 +72,9 @@ test("exchanges the handoff only on draft and follows the last visible cursor", 
         .mockResolvedValueOnce(Response.json(Array(50).fill(draft)))
         .mockResolvedValueOnce(Response.json([painting]))
     vi.stubGlobal("fetch", fetch)
-    expect(await gallery("admin-dev.imbleau.art").load("sample")).toHaveLength(51)
+    const admin = gallery("admin-dev.imbleau.art")
+    await admin.claimLink("sample")
+    expect(await admin.load()).toHaveLength(51)
     const exchange = fetch.mock.calls[0][0] as Request
     expect(exchange.url).toBe("https://api-dev.imbleau.art/draft/session")
     expect(exchange.method).toBe("POST")
@@ -80,7 +82,9 @@ test("exchanges the handoff only on draft and follows the last visible cursor", 
     expect(await exchange.json()).toEqual({ token: "sample" })
     expect(fetch.mock.calls[2][0].url).toMatch(/draft\?after=study$/)
     fetch.mockResolvedValueOnce(Response.json([]))
-    await gallery("imbleau.art").load("ignored")
+    const publicSite = gallery("imbleau.art")
+    await expect(publicSite.claimLink("sample")).rejects.toThrow("locked")
+    await publicSite.load()
     expect(fetch.mock.calls[3][0].url).toBe("https://api.imbleau.art/gallery")
     expect(fetch.mock.calls[3][0].credentials).toBe("omit")
     for (const [request] of fetch.mock.calls) {
@@ -100,7 +104,7 @@ test("shows the sign-in instructions for expired sessions and handles sign-out",
     const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 401 }))
     vi.stubGlobal("fetch", fetch)
     const site = gallery("admin-dev.imbleau.art")
-    await expect(site.load(null)).rejects.toThrow("locked")
+    await expect(site.requireSession()).rejects.toThrow("locked")
     fetch.mockResolvedValueOnce(new Response(null, { status: 204 }))
     await site.logout()
     const request = fetch.mock.calls[1][0]
@@ -388,7 +392,8 @@ test("places setup beside sign out and limits editing to active admin paintings"
         )
     }
     const admin = render("admin-dev.imbleau.art", draft)
-    expect(admin).toMatch(/<aside>.*MCP setup<\/a><button>Sign out<\/button>/)
+    expect(admin).toContain('aria-expanded="false" aria-controls="admin-tools"')
+    expect(admin).toMatch(/<aside\b[^>]*>.*MCP setup<\/a><button>.*?Sign out<\/button>.*?<\/aside>/)
     expect(admin).not.toMatch(/<header>.*MCP setup.*<\/header>/)
     expect(admin).toContain("Edit painting")
     expect(render("admin-dev.imbleau.art", { ...draft, visibility: "archived" })).not.toContain("Edit painting")

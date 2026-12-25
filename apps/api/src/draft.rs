@@ -52,7 +52,7 @@ fn random() -> String {
     Uuid::new_v4().simple().to_string()
 }
 
-// MCP links open immediately and may select a specific painting.
+// MCP links may select a specific painting after sign-in.
 pub async fn link(app: &Shared, id: Option<String>) -> Result<String> {
     let host = site(app).ok_or(Error::Internal)?;
     let painting = match id {
@@ -86,7 +86,7 @@ pub fn preview_message(link: &str) -> anyhow::Result<aws_sdk_sesv2::types::Messa
     auth::text_message(
         "Open your gallery admin",
         format!(
-            "Follow this link to manage your paintings and About page:\n\n{link}\n\nThis link works once and expires in 15 minutes. It gives you editing access for 8 hours. Keep it private. If you didn’t request it, you can ignore this email."
+            "Open this link on the device you want to use, then choose Sign in to gallery:\n\n{link}\n\nPreviewing the link does not use it. This link works once and expires in 15 minutes. It gives you editing access for 8 hours. Keep it private. If you didn’t request it, you can ignore this email."
         ),
     )
 }

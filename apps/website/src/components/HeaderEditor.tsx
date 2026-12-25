@@ -1,5 +1,5 @@
 import { useRef, useState } from "react"
-import { X } from "lucide-react"
+import { Pencil, X } from "lucide-react"
 import type { Decision, HeaderPreview } from "../generated/api"
 import { failure, type Gallery } from "../gallery"
 
@@ -67,7 +67,7 @@ export function HeaderEditor({
     return (
         <>
             <button onClick={open} aria-haspopup="dialog">
-                Edit header
+                <Pencil size={17} aria-hidden="true" /> Edit header
             </button>
             <dialog
                 ref={dialog}

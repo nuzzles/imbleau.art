@@ -98,7 +98,7 @@ photo locally. Direct HTTP MCP clients must supply the file as base64 themselves
 
 Open the gallery, enter your `imbleau.art` address
 and choose **Email me a sign-in link**. Open the email on the device you want
-to use. If it doesn’t arrive, choose **Request another link**. Admin sign-in emails
+to use, open the link, and choose **Sign in to gallery**. If it doesn’t arrive, choose **Request another link**. Admin sign-in emails
 share a 30-second sending limit across mailboxes. Each link works once and expires
 in 15 minutes. Keep it private. Anyone
 with the unused link can edit paintings and the About page. The sign-in email contains
@@ -111,8 +111,10 @@ and ask “Open my draft gallery.” The helper calls the API-key-protected
 `id` opens one painting. Direct HTTP MCP clients get a private link valid for
 two minutes. This workflow does not send email.
 
-The browser removes the email query code or MCP fragment before exchanging
-it with `POST /draft/session`. An eight-hour Secure, HttpOnly, SameSite=Strict
+The browser removes the email query code or MCP fragment from the address bar on arrival.
+Opening, previewing or copying the original link does not claim it. Only choosing
+**Sign in to gallery** exchanges it with `POST /draft/session`. If you close or refresh
+the confirmation screen, reopen the original link. An eight-hour Secure, HttpOnly, SameSite=Strict
 cookie authorizes the admin routes. The API verifies the admin origin and session
 for every protected request. DSQL stores digests and expiration times. Sign out to
 revoke the session. The browser session cannot call MCP or read the gallery key.
