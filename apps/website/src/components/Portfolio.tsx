@@ -12,6 +12,7 @@ import {
     X,
     Trash2,
     Expand,
+    Shrink,
     RotateCcw,
     CircleCheck,
 } from "lucide-react"
@@ -82,18 +83,20 @@ function Painting({
     site,
     lazy = false,
     hero = false,
+    expanded = false,
 }: {
     work: Work
     site: Gallery
     lazy?: boolean
     hero?: boolean
+    expanded?: boolean
 }) {
     if (work.has_photo === false) return <span className="placeholder">No photo yet</span>
     return (
         <img
             ref={lazy ? observeThumbnail : undefined}
             data-thumbnail={lazy ? site.image(work, true) : undefined}
-            {...(!lazy && (hero || !site.draft) ? paintingSources(site, work, hero) : {})}
+            {...(!lazy && !expanded && (hero || !site.draft) ? paintingSources(site, work, hero) : {})}
             src={lazy ? undefined : site.image(work)}
             fetchPriority={lazy ? "low" : "high"}
             alt={
@@ -328,6 +331,7 @@ function Modal({
     close: () => void
 }) {
     const [saving, setSaving] = useState(false)
+    const [expanded, setExpanded] = useState(false)
     const ref = useRef<HTMLDialogElement>(null)
     useLayoutEffect(() => {
         const dialog = ref.current!
@@ -344,9 +348,12 @@ function Modal({
         <dialog
             ref={ref}
             aria-labelledby="dialog-title"
-            className={kind}
+            className={expanded ? "view expanded" : kind}
             onCancel={(e) => {
-                if (saving) e.preventDefault()
+                if (expanded) {
+                    e.preventDefault()
+                    setExpanded(false)
+                } else if (saving) e.preventDefault()
                 else close()
             }}
             onClick={(e) => {
@@ -365,13 +372,23 @@ function Modal({
                     <div className="view-actions">
                         <Arrows index={index} count={works.length} move={move} />
                         {!site.draft && <Share key={work.id} url={"/painting/" + work.id} title={work.details.title} />}
+                        {(expanded || work.has_photo !== false) && (
+                            <button
+                                className="view-size"
+                                title={expanded ? "Show painting details" : "Enlarge painting"}
+                                onClick={() => setExpanded(!expanded)}
+                            >
+                                {expanded ? <Shrink size={20} /> : <Expand size={20} />}
+                                <span>{expanded ? "Show details" : "Enlarge"}</span>
+                            </button>
+                        )}
                     </div>
                     <div className="viewer" key={work.id}>
                         <div className="canvas" aria-live="polite">
                             {site.draft && <Badge work={work} />}
-                            <Painting work={work} site={site} />
+                            <Painting work={work} site={site} expanded={expanded} />
                         </div>
-                        <div className="details">
+                        <div className="details" hidden={expanded}>
                             <div aria-live="polite">
                                 <h2 id="dialog-title">{work.details.title}</h2>
                                 {work.details.painted_on && (
