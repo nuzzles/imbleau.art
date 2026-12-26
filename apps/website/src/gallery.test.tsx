@@ -214,9 +214,10 @@ test("links each artist page to its own public or editable view", () => {
             expect(html).toContain(`href="/${page}${admin ? "?draft" : ""}" aria-current="page"`)
             expect(html.includes("page controls")).toBe(admin)
             expect(html).not.toContain("Add painting")
-            expect(html).toContain(
-                page === "bio" ? "A biography." : admin ? "Download preview (PDF)" : "Download CV (PDF)"
-            )
+            const label = page === "bio" ? "Bio" : "CV"
+            expect(html).toContain(admin ? "Download preview (PDF)" : `Download ${label} (PDF)`)
+            expect(html).toContain(`download="artist-${page}.pdf"`)
+            expect(html).toContain(`aria-label="${label} document"`)
         }
     }
 })

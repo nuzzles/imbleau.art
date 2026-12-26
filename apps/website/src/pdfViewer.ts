@@ -42,7 +42,7 @@ export async function showPdf(
         viewer.currentScaleValue = "page-width"
     })
     eventBus.on("pagerendered", ({ error }: { error?: Error }) => {
-        if (!signal.aborted) setStatus(error ? "Preview unavailable. Use the download button to read the CV." : "")
+        if (!signal.aborted) setStatus(error ? "Preview unavailable. Use the download button to read the PDF." : "")
     })
     const pdf = await task.promise
     if (!signal.aborted) viewer.setDocument(pdf)

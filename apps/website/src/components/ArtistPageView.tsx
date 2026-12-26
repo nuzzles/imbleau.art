@@ -2,7 +2,7 @@ import { useRef, useState } from "react"
 import { Pencil } from "lucide-react"
 import { failure, type Gallery } from "../gallery"
 import type { Decision, PagePreview } from "../generated/api"
-import { CvPreview } from "./CvPreview"
+import { ArtistPdfPreview } from "./ArtistPdfPreview"
 
 export function ArtistPageView({ site, initial }: { site: Gallery; initial: PagePreview }) {
     const [preview, setPreview] = useState(initial)
@@ -142,25 +142,13 @@ export function ArtistPageView({ site, initial }: { site: Gallery; initial: Page
                     </div>
                 </form>
             ) : (
-                <article className={isBio ? "artist-page" : "artist-page cv-page"}>
+                <article className="artist-page">
                     <div className="artist-page-inner">
-                        {isBio ? (
-                            <>
-                                <div>
-                                    <span className="kicker">The artist</span>
-                                    <h1 ref={heading} tabIndex={-1}>
-                                        Bio
-                                    </h1>
-                                </div>
-                                <p className="bio-copy">{text}</p>
-                            </>
-                        ) : (
-                            <CvPreview key={text} text={text} draft={site.draft}>
-                                <h1 ref={heading} tabIndex={-1}>
-                                    Curriculum vitae
-                                </h1>
-                            </CvPreview>
-                        )}
+                        <ArtistPdfPreview key={`${page}:${text}`} kind={page} text={text} draft={site.draft}>
+                            <h1 ref={heading} tabIndex={-1}>
+                                {isBio ? "Bio" : "Curriculum vitae"}
+                            </h1>
+                        </ArtistPdfPreview>
                     </div>
                 </article>
             )}
