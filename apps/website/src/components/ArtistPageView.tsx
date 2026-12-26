@@ -1,5 +1,5 @@
 import { useRef, useState } from "react"
-import { Download, Pencil } from "lucide-react"
+import { Pencil } from "lucide-react"
 import { failure, type Gallery } from "../gallery"
 import type { Decision, PagePreview } from "../generated/api"
 import { CvPreview } from "./CvPreview"
@@ -29,8 +29,7 @@ export function ArtistPageView({ site, initial }: { site: Gallery; initial: Page
                     setError(`Enter the ${isBio ? "biography" : "CV text"} before saving.`)
                     return
                 }
-                const pdf = isBio ? undefined : (await import("../cvPdf")).createCvPdf(text)
-                setPreview(await site.savePage(page, { revision, text, pdf_base64: await pdf?.getBase64() }))
+                setPreview(await site.savePage(page, { revision, text }))
                 setEditing(false)
                 setMessage("Draft saved. Review it before publishing.")
             } else if (decision) {
@@ -45,19 +44,6 @@ export function ArtistPageView({ site, initial }: { site: Gallery; initial: Page
             setError(failure(cause))
         } finally {
             setBusy(false)
-        }
-    }
-
-    async function downloadPreview() {
-        setError("")
-        try {
-            const link = document.createElement("a")
-            link.href = URL.createObjectURL(await site.cvPreview())
-            link.download = "artist-cv.pdf"
-            link.click()
-            setTimeout(() => URL.revokeObjectURL(link.href), 1000)
-        } catch {
-            setError("Could not download the PDF. Refresh the page and try again.")
         }
     }
 
@@ -128,7 +114,7 @@ export function ArtistPageView({ site, initial }: { site: Gallery; initial: Page
                         {isBio ? "Biography" : "CV text"}
                         <textarea
                             name="text"
-                            defaultValue={text ?? ""}
+                            defaultValue={text}
                             rows={isBio ? 9 : 20}
                             maxLength={isBio ? 4000 : 32000}
                             required
@@ -136,10 +122,7 @@ export function ArtistPageView({ site, initial }: { site: Gallery; initial: Page
                         />
                     </label>
                     {!isBio && (
-                        <p id="cv-hint">
-                            {text == null && "This uploaded PDF has no editable source. Paste its text here to begin. "}
-                            Use a blank line between sections and end section headings with a colon.
-                        </p>
+                        <p id="cv-hint">Use a blank line between sections and end section headings with a colon.</p>
                     )}
                     <div className="edit-row">
                         <button
@@ -161,26 +144,22 @@ export function ArtistPageView({ site, initial }: { site: Gallery; initial: Page
             ) : (
                 <article className={isBio ? "artist-page" : "artist-page cv-page"}>
                     <div className="artist-page-inner">
-                        <div>
-                            {isBio && <span className="kicker">The artist</span>}
-                            <h1 ref={heading} tabIndex={-1}>
-                                {isBio ? "Bio" : "Curriculum vitae"}
-                            </h1>
-                            {!isBio &&
-                                (site.draft ? (
-                                    <button className="solid" onClick={downloadPreview}>
-                                        <Download size={18} /> Download preview (PDF)
-                                    </button>
-                                ) : (
-                                    <a className="solid" href={site.cvUrl}>
-                                        <Download size={18} /> Download CV (PDF)
-                                    </a>
-                                ))}
-                        </div>
                         {isBio ? (
-                            <p className="bio-copy">{text}</p>
+                            <>
+                                <div>
+                                    <span className="kicker">The artist</span>
+                                    <h1 ref={heading} tabIndex={-1}>
+                                        Bio
+                                    </h1>
+                                </div>
+                                <p className="bio-copy">{text}</p>
+                            </>
                         ) : (
-                            <CvPreview key={revision} url={site.cvUrl} draft={site.draft} />
+                            <CvPreview key={text} text={text} draft={site.draft}>
+                                <h1 ref={heading} tabIndex={-1}>
+                                    Curriculum vitae
+                                </h1>
+                            </CvPreview>
                         )}
                     </div>
                 </article>

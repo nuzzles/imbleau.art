@@ -3,9 +3,9 @@
 Sign in to **Admin** using the link in the site footer. Choose **Bio** or **CV** from the header. **About** is a separate page and is still available from the footer.
 
 - **Edit Bio** lets you type or paste a biography. Separate paragraphs with a blank line.
-- **Edit CV** opens the CV as plain text. The first line is the document title. Use a blank line between sections and end a heading with a colon. The editor accepts up to 32,000 characters. If the current CV is an older uploaded PDF, download it and paste its text into the editor to start.
+- **Edit CV** opens the CV as plain text. The first line is the document title. Use a blank line between sections and end a heading with a colon. The editor accepts up to 32,000 characters. The editor starts with Roselynn’s existing CV.
 
-Choose **Save and preview** to keep an unpublished draft. For a CV, the browser creates a paginated PDF. Scroll through the preview or choose **Download preview (PDF)** to check it. When ready, select **Publish changes** and confirm. Visitors can read and download the published PDF at `/cv`. **Discard draft** restores the last published version. Publishing one page does not publish any other page.
+Choose **Save and preview** to keep an unpublished draft. For a CV, the browser creates a paginated PDF. Scroll through the preview or choose **Download preview (PDF)** to check it. When ready, select **Publish changes** and confirm. At `/cv`, the visitor’s browser generates the PDF from the published text and uses it for both the preview and download. **Discard draft** restores the last published version. Publishing one page does not publish any other page.
 
 <details>
 <summary>CV editor and published page</summary>

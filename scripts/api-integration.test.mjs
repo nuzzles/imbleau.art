@@ -100,7 +100,6 @@ try {
                     "/gallery/profile",
                     "/gallery/profile/portrait",
                     "/gallery/pages/{page}",
-                    "/gallery/cv.pdf",
                     "/gallery/header",
                     "/gallery/inquiries",
                     "/gallery/{id}",
@@ -204,7 +203,6 @@ try {
         "/draft/profile/portrait",
         "/draft/pages/bio",
         "/draft/pages/cv",
-        "/draft/cv.pdf",
         "/draft/header",
     ]) {
         assert.equal((await fetch(origin + path, { headers: { Origin: browser } })).status, 401)
@@ -229,42 +227,37 @@ try {
     const bioBefore = await http("GET", "/gallery/pages/bio", undefined, 200, false)
     const bioState = await (await view(pagePath("bio"))).json()
     const cvState = await (await view(pagePath("cv"))).json()
-    const publicPdf = async () => Buffer.from(await (await fetch(origin + "/gallery/cv.pdf")).arrayBuffer())
-    const pdfBefore = await publicPdf()
+    const publicCv = () => http("GET", "/gallery/pages/cv", undefined, 200, false)
+    const cvBefore = await publicCv()
+    assert.ok(cvBefore.text.length > 0)
+    assert.equal(cvState.text, cvBefore.text)
+    if (cvState.revision === 1) {
+        assert.match(cvBefore.text, /^Roselynn Imbleau\nCurriculum Vitae/)
+        assert.match(cvBefore.text, /Art Santa Fe, Booth #315/)
+    }
     const cvText = "Roselynn Imbleau\n\nExhibitions:\nA new exhibition " + id
-    assert.ok(pdfBefore.toString().startsWith("%PDF-"))
-    const sample = Buffer.from(pdfBefore.toString("latin1").replace(/%%EOF\s*$/, `%${seq}-${id}\n%%EOF\n`), "latin1")
     const bioDraft = await update(pagePath("bio"), { revision: bioState.revision, text: "New bio " + id })
-    await update(pagePath("cv"), { revision: cvState.revision, pdf_base64: "invalid" }, 400)
-    const pdf_base64 = sample.toString("base64")
-    await update(pagePath("cv"), { revision: cvState.revision, text: " ", pdf_base64 }, 400)
-    await update(pagePath("cv"), { revision: cvState.revision, text: "a".repeat(32001), pdf_base64 }, 400)
-    const cvDraft = await update(pagePath("cv"), { revision: cvState.revision, pdf_base64 })
-    assert.equal(cvDraft.text, null) // Previously uploaded PDFs have no editable source.
+    await update(pagePath("cv"), { revision: cvState.revision, text: cvText, pdf_base64: "obsolete" }, 422)
+    for (const text of [" ", "a".repeat(32001), "CV\0text"])
+        await update(pagePath("cv"), { revision: cvState.revision, text }, 400)
+    const cvDraft = await update(pagePath("cv"), { revision: cvState.revision, text: cvText })
+    assert.equal(cvDraft.text, cvText)
+    assert.ok(cvDraft.has_draft)
+    assert.deepEqual(await (await view(pagePath("cv"))).json(), cvDraft)
+    assert.deepEqual(await publicCv(), cvBefore)
     assert.deepEqual(await http("GET", "/gallery/pages/bio", undefined, 200, false), bioBefore)
-    assert.deepEqual(await publicPdf(), pdfBefore)
-    assert.deepEqual(Buffer.from(await (await view("/draft/cv.pdf")).arrayBuffer()), sample)
     await update(pagePath("bio") + "/decision", { revision: bioState.revision, action: "publish" }, 409)
     await update(pagePath("bio") + "/decision", { revision: bioDraft.revision, action: "publish" })
     assert.equal((await http("GET", "/gallery/pages/bio", undefined, 200, false)).text, bioDraft.text)
-    assert.deepEqual(await publicPdf(), pdfBefore)
-    const discardedCv = await update(pagePath("cv") + "/decision", { revision: cvDraft.revision, action: "discard" })
-    assert.deepEqual(Buffer.from(await (await view("/draft/cv.pdf")).arrayBuffer()), pdfBefore)
-    const cvPublish = await update(pagePath("cv"), {
-        revision: discardedCv.revision,
-        pdf_base64,
-        text: cvText,
-    })
-    assert.equal((await (await view(pagePath("cv"))).json()).text, cvText)
-    assert.equal((await http("GET", "/gallery/pages/cv", undefined, 200, false)).text, null)
-    await update(pagePath("cv") + "/decision", { revision: discardedCv.revision, action: "publish" }, 409)
-    await update(pagePath("cv") + "/decision", { revision: cvPublish.revision, action: "publish" })
-    assert.deepEqual(await publicPdf(), sample)
-    const publishedCv = await (await view(pagePath("cv"))).json()
-    assert.equal(publishedCv.text, cvText)
-    const nextDraft = await update(pagePath("cv"), { revision: publishedCv.revision, text: "Discard me", pdf_base64 })
+    assert.deepEqual(await publicCv(), cvBefore)
+    await update(pagePath("cv"), { revision: cvState.revision, text: "Stale edit" }, 409)
+    await update(pagePath("cv") + "/decision", { revision: cvState.revision, action: "publish" }, 409)
+    const publishedCv = await update(pagePath("cv") + "/decision", { revision: cvDraft.revision, action: "publish" })
+    assert.deepEqual(await publicCv(), { page: "cv", has_draft: false, revision: 0, text: cvText })
+    const nextDraft = await update(pagePath("cv"), { revision: publishedCv.revision, text: "Discard me" })
     const restoredCv = await update(pagePath("cv") + "/decision", { revision: nextDraft.revision, action: "discard" })
     assert.equal(restoredCv.text, cvText)
+    assert.equal(restoredCv.has_draft, false)
     const publicHeader = () => http("GET", "/gallery/header", undefined, 200, false)
     const beforeHeader = await publicHeader()
     const adminHeader = await (await view("/draft/header")).json()

@@ -7,8 +7,7 @@ GlobalWorkerOptions.workerSrc = workerUrl
 
 export async function showPdf(
     container: HTMLDivElement,
-    url: string,
-    withCredentials: boolean,
+    data: ArrayBuffer,
     signal: AbortSignal,
     setStatus: (message: string) => void,
     setPage: (label: string) => void
@@ -22,7 +21,7 @@ export async function showPdf(
         annotationMode: AnnotationMode.DISABLE,
     }
     const viewer = new PDFViewer(options)
-    const task = getDocument({ url, withCredentials })
+    const task = getDocument({ data })
     const resize = new ResizeObserver(() => {
         if (viewer.pagesCount && viewer.currentScaleValue === "page-width") viewer.currentScaleValue = "page-width"
     })

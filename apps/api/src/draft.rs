@@ -290,7 +290,6 @@ pub fn routes(app: &Shared) -> Router<Shared> {
             "/draft/pages/{page}/decision",
             post(crate::pages::decide_page),
         )
-        .route("/draft/cv.pdf", get(crate::pages::admin_cv))
         .route("/draft/paintings", post(add_painting).layer(photo_limit))
         .route("/draft/painting", post(save_painting).layer(photo_limit))
         .route(

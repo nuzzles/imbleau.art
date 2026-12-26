@@ -203,7 +203,12 @@ test("links each artist page to its own public or editable view", () => {
                 <Portfolio
                     site={gallery("localhost", admin)}
                     works={[]}
-                    page={{ page, revision: 1, has_draft: false, text: page === "bio" ? "A biography." : null }}
+                    page={{
+                        page,
+                        revision: 1,
+                        has_draft: false,
+                        text: page === "bio" ? "A biography." : "An artist CV.",
+                    }}
                 />
             )
             expect(html).toContain(`href="/${page}${admin ? "?draft" : ""}" aria-current="page"`)

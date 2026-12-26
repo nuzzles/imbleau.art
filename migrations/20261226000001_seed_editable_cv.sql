@@ -1,4 +1,6 @@
-Roselynn Imbleau
+-- A separate row keeps the old PDF references intact during rollout and rollback.
+INSERT INTO artist_profile (id, revision, published) VALUES
+    (5, 1, $cv$Roselynn Imbleau
 Curriculum Vitae
 704-905-8986
 
@@ -119,4 +121,4 @@ Volunteer Work:
 1987 Public Access Channel - Volunteer work included Lavaliere microphone audio, key, back and fill lighting, set-up, technical directing for variety or talk shows and Ikagami 3 tube-camera operator
 
 Summary:
-Roselynn has had positions in arts related disciplines: cable studio production, museum management/pos exhibit design, mall/radio promotions, FOX traffic & traffic patrol broadcasting, press/photographer credential assignment for motor sports, AE sales for furniture, men’s clothing, music store and book publishing. Social media for local & NPR radio show.
+Roselynn has had positions in arts related disciplines: cable studio production, museum management/pos exhibit design, mall/radio promotions, FOX traffic & traffic patrol broadcasting, press/photographer credential assignment for motor sports, AE sales for furniture, men’s clothing, music store and book publishing. Social media for local & NPR radio show.$cv$);

@@ -92,25 +92,18 @@ export type NewPainting = PaintingInfo & {
 };
 
 export type PageEdit = {
-    /**
-     * For a CV, the PDF generated from the source. PDF-only uploads are also accepted.
-     */
-    pdf_base64?: string | null;
     revision: number;
     /**
      * Biography (up to 4,000 characters) or editable CV source (up to 32,000).
      */
-    text?: string | null;
+    text: string;
 };
 
 export type PagePreview = {
     has_draft: boolean;
     page: ArtistPage;
     revision: number;
-    /**
-     * Bio text or the editable CV source in Admin. Older uploaded PDFs have no source.
-     */
-    text?: string | null;
+    text: string;
 };
 
 export type Painting = {
@@ -228,19 +221,6 @@ export type DraftCatalogResponses = {
 };
 
 export type DraftCatalogResponse = DraftCatalogResponses[keyof DraftCatalogResponses];
-
-export type AdminCvData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/draft/cv.pdf';
-};
-
-export type AdminCvResponses = {
-    200: Blob | File;
-};
-
-export type AdminCvResponse = AdminCvResponses[keyof AdminCvResponses];
 
 export type AdminHeaderData = {
     body?: never;
@@ -739,19 +719,6 @@ export type GalleryCatalogResponses = {
 };
 
 export type GalleryCatalogResponse = GalleryCatalogResponses[keyof GalleryCatalogResponses];
-
-export type PublicCvData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/gallery/cv.pdf';
-};
-
-export type PublicCvResponses = {
-    200: Blob | File;
-};
-
-export type PublicCvResponse = PublicCvResponses[keyof PublicCvResponses];
 
 export type PublicHeaderData = {
     body?: never;

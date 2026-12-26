@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs"
 import { createCvPdf } from "./cvPdf"
@@ -21,10 +20,8 @@ async function pdfText(bytes: Uint8Array) {
     }
 }
 
-test("the starter download and a regenerated CV contain every line of the editable source", async () => {
-    const assets = new URL("../../api/assets/", import.meta.url)
-    const source = readFileSync(new URL("artist-cv.txt", assets), "utf8")
-    const expected = source.replace(/\s/g, "")
-    expect(await pdfText(new Uint8Array(readFileSync(new URL("artist-cv.pdf", assets))))).toBe(expected)
-    expect(await pdfText(new Uint8Array(await createCvPdf(source).getBuffer()))).toBe(expected)
+test("a multi-page CV preserves the edited text and numbers each page", async () => {
+    const entries = Array.from({ length: 150 }, (_, i) => `Exhibition ${i + 1} — Café Étude`)
+    const source = ["Roselynn Imbleau", "", "Exhibitions:", ...entries].join("\n")
+    expect(await pdfText(new Uint8Array(await createCvPdf(source).getBuffer()))).toBe(source.replace(/\s/g, ""))
 })
