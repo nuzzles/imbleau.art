@@ -334,5 +334,7 @@ jobs:
           curl -fsS "$WEBSITE_URL/about" | grep -q 'https://imbleau.art/about'
           for page in bio cv; do
             curl -fsS "$WEBSITE_URL/$page" | grep -q "canonical\" href=\"https://imbleau.art/$page\""
+            curl -fsS "$API_URL/gallery/pages/$page" |
+              jq -e --arg page "$page" '.page == $page and .has_draft == false and (.text | type == "string" and length > 0)'
           done
           curl -fsS "$WEBSITE_URL/.well-known/ai-catalog.json" | jq -e '.entries | length > 0'

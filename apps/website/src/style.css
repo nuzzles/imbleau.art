@@ -789,39 +789,24 @@ form h2,
 }
 .artist-page {
     background: #f1efe8;
-    padding: clamp(44px, 8vw, 120px) var(--gutter);
+    padding: clamp(28px, 4vw, 64px) var(--gutter);
 }
 .artist-page-inner {
-    max-width: 960px;
+    max-width: 1280px;
     margin: auto;
     display: grid;
-    grid-template-columns: 1fr 2fr;
-    align-items: baseline;
+    grid-template-columns: minmax(185px, 1fr) minmax(0, 3fr);
+    align-items: start;
     gap: 32px;
     overflow-wrap: anywhere;
 }
 .artist-page h1 {
     margin-top: 12px;
 }
-.artist-page h2,
-.bio-copy {
-    font: 400 clamp(1.6rem, 2.4vw, 2.4rem)/1.4 var(--serif);
-}
-.bio-copy {
-    white-space: pre-line;
-}
 .artist-page .solid {
     margin-top: 22px;
 }
-.cv-page {
-    padding-block: clamp(28px, 4vw, 64px);
-}
-.cv-page .artist-page-inner {
-    max-width: 1280px;
-    grid-template-columns: minmax(185px, 1fr) minmax(0, 3fr);
-    align-items: start;
-}
-.cv-tools {
+.pdf-tools {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -832,22 +817,22 @@ form h2,
     font-size: 0.9rem;
     background: var(--paper);
 }
-.cv-frame {
+.pdf-frame {
     position: relative;
     height: clamp(350px, 78svh, 1050px);
     border: 1px solid var(--line);
     background: #e4e3db;
 }
-.cv-scroll {
+.pdf-scroll {
     position: absolute;
     inset: 0;
     overflow: auto;
 }
-.cv-scroll:focus-visible {
+.pdf-scroll:focus-visible {
     outline: 3px solid #a85327;
     outline-offset: 2px;
 }
-.cv-frame > [role="status"] {
+.pdf-frame > [role="status"] {
     position: absolute;
     inset: 0;
     display: grid;
@@ -856,8 +841,7 @@ form h2,
     background: var(--paper);
 }
 @media (max-width: 680px) {
-    .artist-page-inner,
-    .cv-page .artist-page-inner {
+    .artist-page-inner {
         grid-template-columns: minmax(0, 1fr);
     }
 }
