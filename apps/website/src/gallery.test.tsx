@@ -441,6 +441,14 @@ test("keeps both painting arrows outside the scrolling viewer on public and admi
     }
 })
 
+test("offers an enlarge control for paintings with photos, including older catalog entries", () => {
+    const site = gallery("admin-dev.imbleau.art")
+    const render = (work: Work) => renderToStaticMarkup(<Portfolio site={site} works={[work]} initial={work.id} />)
+    expect(render({ ...draft, has_photo: true })).toContain('title="Enlarge painting"')
+    expect(render(draft)).toContain('title="Enlarge painting"')
+    expect(render({ ...draft, has_photo: false })).not.toContain('title="Enlarge painting"')
+})
+
 test("groups undated imports by display year until the artist supplies a date", () => {
     const dated = (title: string, painted_on: string) => ({
         ...painting,

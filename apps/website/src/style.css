@@ -644,9 +644,10 @@ dialog::backdrop {
 }
 .view-actions {
     grid-column: 2;
+    container-type: inline-size;
     display: flex;
     align-items: start;
-    justify-content: space-between;
+    justify-content: end;
     flex-wrap: wrap;
     gap: 8px;
     min-height: 68px;
@@ -654,11 +655,20 @@ dialog::backdrop {
     border-bottom: 1px solid var(--line);
 }
 @media (max-width: 379px) {
-    .view-actions .share button {
+    .view-actions {
+        gap: 2px;
+        padding-inline: 6px 52px;
+    }
+    .view .close {
+        right: 4px;
+    }
+}
+@container (max-width: 340px) {
+    .view-actions :is(.share button, .view-size) {
         width: 44px;
         justify-content: center;
     }
-    .view-actions .share button span {
+    .view-actions :is(.share button, .view-size) span {
         position: absolute;
         width: 1px;
         height: 1px;
@@ -667,7 +677,8 @@ dialog::backdrop {
     }
 }
 .view-actions .controls {
-    gap: 8px;
+    gap: 4px;
+    margin-right: auto;
 }
 .view-actions .controls > span {
     order: 1;
@@ -691,6 +702,24 @@ dialog::backdrop {
     height: 100%;
     object-fit: contain;
     aspect-ratio: auto;
+}
+.view.expanded[open] {
+    width: 100%;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    grid-template-columns: minmax(0, 1fr);
+}
+.expanded .view-actions {
+    grid-column: 1;
+}
+.expanded .viewer {
+    display: contents;
+}
+.expanded .canvas {
+    grid-area: 2 / 1;
+    height: auto;
+    padding: 0;
 }
 .details {
     padding: 32px clamp(24px, 3vw, 54px) 38px;
@@ -1242,6 +1271,7 @@ dialog.edit {
     color: var(--ink);
 }
 .share button:hover,
+.view-size:hover,
 .daily a:hover,
 .daily-actions > button:hover {
     text-decoration: underline;
