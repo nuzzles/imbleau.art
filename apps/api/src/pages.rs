@@ -34,24 +34,47 @@ pub struct PagePreview {
     page: ArtistPage,
     revision: i64,
     has_draft: bool,
+    /// Bio text or the editable CV source in Admin. Older uploaded PDFs have no source.
     text: Option<String>,
 }
 
-fn preview(page: ArtistPage, row: &Profile, admin: bool) -> PagePreview {
+// Uploaded PDFs used a bare UUID. Editable revisions keep their source beside
+// the PDF under one immutable asset prefix, selected by the same database row.
+const EDITABLE_CV_PREFIX: &str = "cv-";
+const INITIAL_CV_TEXT: &str = include_str!("../assets/artist-cv.txt");
+
+async fn preview(
+    app: &Shared,
+    page: ArtistPage,
+    row: &Profile,
+    admin: bool,
+) -> Result<Json<PagePreview>> {
     let draft = row.draft.as_ref().filter(|_| admin);
-    PagePreview {
+    let value = draft.unwrap_or(&row.published);
+    let text = match page {
+        ArtistPage::Bio => Some(value.clone()),
+        ArtistPage::Cv if admin && value.is_empty() => Some(INITIAL_CV_TEXT.trim_end().to_owned()),
+        ArtistPage::Cv if admin && value.starts_with(EDITABLE_CV_PREFIX) => {
+            let bytes = app.read_asset(format!("{value}/cv.txt")).await?;
+            Some(String::from_utf8(bytes).map_err(|_| Error::Internal)?)
+        }
+        ArtistPage::Cv => None,
+    };
+    Ok(Json(PagePreview {
         page,
         revision: if admin { row.revision } else { 0 },
         has_draft: draft.is_some(),
-        text: matches!(page, ArtistPage::Bio).then(|| draft.unwrap_or(&row.published).clone()),
-    }
+        text,
+    }))
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PageEdit {
     revision: i64,
+    /// Biography (up to 4,000 characters) or editable CV source (up to 32,000).
     text: Option<String>,
+    /// For a CV, the PDF generated from the source. PDF-only uploads are also accepted.
     pdf_base64: Option<String>,
 }
 
@@ -60,11 +83,7 @@ pub async fn public_page(
     State(app): State<Shared>,
     Path(page): Path<ArtistPage>,
 ) -> Result<Json<PagePreview>> {
-    Ok(Json(preview(
-        page,
-        &app.db.artist_page(page.id()).await?,
-        false,
-    )))
+    preview(&app, page, &app.db.artist_page(page.id()).await?, false).await
 }
 
 #[utoipa::path(get,path="/draft/pages/{page}",tag="Drafts",security(("draft_view"=[])),params(("page" = ArtistPage, Path)),responses((status=200,body=PagePreview)))]
@@ -72,11 +91,7 @@ pub async fn admin_page(
     State(app): State<Shared>,
     Path(page): Path<ArtistPage>,
 ) -> Result<Json<PagePreview>> {
-    Ok(Json(preview(
-        page,
-        &app.db.artist_page(page.id()).await?,
-        true,
-    )))
+    preview(&app, page, &app.db.artist_page(page.id()).await?, true).await
 }
 
 async fn save(app: &Shared, page: ArtistPage, mut row: Profile) -> Result<Json<PagePreview>> {
@@ -84,7 +99,7 @@ async fn save(app: &Shared, page: ArtistPage, mut row: Profile) -> Result<Json<P
         return Err(Error::Conflict);
     }
     row.revision += 1;
-    Ok(Json(preview(page, &row, true)))
+    preview(app, page, &row, true).await
 }
 
 #[utoipa::path(post,path="/draft/pages/{page}",tag="Drafts",security(("draft_view"=[])),params(("page" = ArtistPage, Path)),request_body=PageEdit,responses((status=200,body=PagePreview),(status=400,description="Invalid page content"),(status=409,description="Stale revision")))]
@@ -103,7 +118,12 @@ pub async fn save_page(
         {
             text.trim().to_owned()
         }
-        (ArtistPage::Cv, None, Some(encoded)) => {
+        (ArtistPage::Cv, source, Some(encoded)) => {
+            if source.as_ref().is_some_and(|text| {
+                text.trim().is_empty() || text.chars().count() > 32_000 || text.contains('\0')
+            }) {
+                return Err(Error::Bad("Enter up to 32,000 characters of CV text"));
+            }
             let invalid = || Error::Bad("Choose a PDF no larger than 4 MiB");
             let pdf = STANDARD.decode(encoded).map_err(|_| invalid())?;
             if pdf.len() > crate::photos::MAX
@@ -112,7 +132,20 @@ pub async fn save_page(
             {
                 return Err(invalid());
             }
-            let key = Uuid::new_v4().to_string();
+            let id = Uuid::new_v4();
+            let key = if let Some(text) = source {
+                let key = format!("{EDITABLE_CV_PREFIX}{id}");
+                app.write_asset(
+                    &key,
+                    "cv.txt",
+                    text.into_bytes(),
+                    "text/plain; charset=utf-8",
+                )
+                .await?;
+                key
+            } else {
+                id.to_string()
+            };
             app.write_asset(&key, "cv.pdf", pdf, "application/pdf")
                 .await?;
             key
@@ -147,7 +180,7 @@ async fn pdf(app: &Shared, admin: bool) -> Result<Response> {
     let row = app.db.artist_page(ArtistPage::Cv.id()).await?;
     let key = row.draft.filter(|_| admin).unwrap_or(row.published);
     let bytes = if key.is_empty() {
-        include_bytes!("../assets/blank-cv.pdf").to_vec()
+        include_bytes!("../assets/artist-cv.pdf").to_vec()
     } else {
         app.read_asset(format!("{key}/cv.pdf")).await?
     };

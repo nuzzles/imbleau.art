@@ -6,6 +6,7 @@ import {
     decidePage,
     adminCv,
     type PublicCvData,
+    type AdminCvData,
     type ArtistPage,
     type PageEdit,
     adminHeader,
@@ -105,7 +106,9 @@ export function gallery(host: string, preview = false) {
             (await savePage({ ...options, path: { page }, body })).data,
         decidePage: async (page: ArtistPage, body: ProfileDecision) =>
             (await decidePage({ ...options, path: { page }, body })).data,
-        cvUrl: client.buildUrl<PublicCvData>({ url: "/gallery/cv.pdf" }),
+        cvUrl: draft
+            ? client.buildUrl<AdminCvData>({ url: "/draft/cv.pdf" })
+            : client.buildUrl<PublicCvData>({ url: "/gallery/cv.pdf" }),
         cvPreview: async () => (await adminCv({ ...options, parseAs: "blob" })).data,
         async header(): Promise<HeaderPreview> {
             if (draft) return (await adminHeader(options)).data

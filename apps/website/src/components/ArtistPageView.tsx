@@ -2,15 +2,7 @@ import { useRef, useState } from "react"
 import { Download, Pencil } from "lucide-react"
 import { failure, type Gallery } from "../gallery"
 import type { Decision, PagePreview } from "../generated/api"
-
-function encodePdf(file: File): Promise<string> {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onerror = () => reject(reader.error)
-        reader.onload = () => resolve(String(reader.result).split(",")[1])
-        reader.readAsDataURL(file)
-    })
-}
+import { CvPreview } from "./CvPreview"
 
 export function ArtistPageView({ site, initial }: { site: Gallery; initial: PagePreview }) {
     const [preview, setPreview] = useState(initial)
@@ -32,15 +24,13 @@ export function ArtistPageView({ site, initial }: { site: Gallery; initial: Page
         setBusy(true)
         try {
             if (form) {
-                const file = form.get("pdf")
-                if (!isBio && (!(file instanceof File) || !file.size || file.size > 4 * 1024 * 1024)) {
-                    setError("Choose a PDF no larger than 4 MiB.")
+                const text = String(form.get("text") ?? "").trim()
+                if (!text) {
+                    setError(`Enter the ${isBio ? "biography" : "CV text"} before saving.`)
                     return
                 }
-                const content = isBio
-                    ? { text: String(form.get("text")) }
-                    : { pdf_base64: await encodePdf(file as File) }
-                setPreview(await site.savePage(page, { revision, ...content }))
+                const pdf = isBio ? undefined : (await import("../cvPdf")).createCvPdf(text)
+                setPreview(await site.savePage(page, { revision, text, pdf_base64: await pdf?.getBase64() }))
                 setEditing(false)
                 setMessage("Draft saved. Review it before publishing.")
             } else if (decision) {
@@ -134,16 +124,22 @@ export function ArtistPageView({ site, initial }: { site: Gallery; initial: Page
                     <h1 ref={heading} tabIndex={-1}>
                         Edit {title}
                     </h1>
-                    {isBio ? (
-                        <label>
-                            Biography
-                            <textarea name="text" defaultValue={text ?? ""} rows={9} maxLength={4000} required />
-                        </label>
-                    ) : (
-                        <label>
-                            CV document (PDF, up to 4 MiB)
-                            <input name="pdf" type="file" accept="application/pdf,.pdf" required />
-                        </label>
+                    <label>
+                        {isBio ? "Biography" : "CV text"}
+                        <textarea
+                            name="text"
+                            defaultValue={text ?? ""}
+                            rows={isBio ? 9 : 20}
+                            maxLength={isBio ? 4000 : 32000}
+                            required
+                            aria-describedby={isBio ? undefined : "cv-hint"}
+                        />
+                    </label>
+                    {!isBio && (
+                        <p id="cv-hint">
+                            {text == null && "This uploaded PDF has no editable source. Paste its text here to begin. "}
+                            Use a blank line between sections and end section headings with a colon.
+                        </p>
                     )}
                     <div className="edit-row">
                         <button
@@ -163,32 +159,29 @@ export function ArtistPageView({ site, initial }: { site: Gallery; initial: Page
                     </div>
                 </form>
             ) : (
-                <article className="artist-page">
+                <article className={isBio ? "artist-page" : "artist-page cv-page"}>
                     <div className="artist-page-inner">
                         <div>
-                            <span className="kicker">{isBio ? "The artist" : "Artist document"}</span>
+                            {isBio && <span className="kicker">The artist</span>}
                             <h1 ref={heading} tabIndex={-1}>
-                                {title}
+                                {isBio ? "Bio" : "Curriculum vitae"}
                             </h1>
+                            {!isBio &&
+                                (site.draft ? (
+                                    <button className="solid" onClick={downloadPreview}>
+                                        <Download size={18} /> Download preview (PDF)
+                                    </button>
+                                ) : (
+                                    <a className="solid" href={site.cvUrl}>
+                                        <Download size={18} /> Download CV (PDF)
+                                    </a>
+                                ))}
                         </div>
-                        <div>
-                            {isBio ? (
-                                <p className="bio-copy">{text}</p>
-                            ) : (
-                                <>
-                                    <h2>Curriculum vitae</h2>
-                                    {site.draft ? (
-                                        <button className="solid" onClick={downloadPreview}>
-                                            <Download size={18} /> Download preview (PDF)
-                                        </button>
-                                    ) : (
-                                        <a className="solid" href={site.cvUrl}>
-                                            <Download size={18} /> Download CV (PDF)
-                                        </a>
-                                    )}
-                                </>
-                            )}
-                        </div>
+                        {isBio ? (
+                            <p className="bio-copy">{text}</p>
+                        ) : (
+                            <CvPreview key={revision} url={site.cvUrl} draft={site.draft} />
+                        )}
                     </div>
                 </article>
             )}

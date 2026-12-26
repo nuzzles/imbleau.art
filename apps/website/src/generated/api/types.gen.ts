@@ -92,8 +92,14 @@ export type NewPainting = PaintingInfo & {
 };
 
 export type PageEdit = {
+    /**
+     * For a CV, the PDF generated from the source. PDF-only uploads are also accepted.
+     */
     pdf_base64?: string | null;
     revision: number;
+    /**
+     * Biography (up to 4,000 characters) or editable CV source (up to 32,000).
+     */
     text?: string | null;
 };
 
@@ -101,6 +107,9 @@ export type PagePreview = {
     has_draft: boolean;
     page: ArtistPage;
     revision: number;
+    /**
+     * Bio text or the editable CV source in Admin. Older uploaded PDFs have no source.
+     */
     text?: string | null;
 };
 

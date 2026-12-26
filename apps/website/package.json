@@ -17,6 +17,8 @@
         "@fontsource/allura": "^5.3.1",
         "@fontsource/libre-caslon-display": "^5.3.1",
         "lucide-react": "^1.94.0",
+        "pdfjs-dist": "^6.5.438",
+        "pdfmake": "^0.3.16",
         "react": "^19.2.8",
         "react-dom": "^19.2.8"
     },
@@ -24,6 +26,7 @@
         "@eslint/js": "^10.0.1",
         "@hey-api/openapi-ts": "0.97.3",
         "@types/node": "^24.13.3",
+        "@types/pdfmake": "^0.3.6",
         "@types/react": "^19.2.18",
         "@types/react-dom": "^19.2.7",
         "@vitejs/plugin-react": "^6.1.1",
