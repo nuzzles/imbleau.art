@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddPaintingData, AddPaintingErrors, AddPaintingResponses, AdminCvData, AdminCvResponses, AdminHeaderData, AdminHeaderResponses, AdminPageData, AdminPageResponses, AdminPortraitData, AdminPortraitErrors, AdminPortraitResponses, AdminProfileData, AdminProfileResponses, ChangeStatusData, ChangeStatusErrors, ChangeStatusResponses, CreateData, CreateErrors, CreateResponses, DailyArtData, DailyArtErrors, DailyArtResponses, DailyImageData, DailyImageErrors, DailyImageResponses, DecideHeaderData, DecideHeaderErrors, DecideHeaderResponses, DecidePageData, DecidePageErrors, DecidePageResponses, DecideProfileData, DecideProfileErrors, DecideProfileResponses, DraftCatalogData, DraftCatalogErrors, DraftCatalogResponses, DraftImageData, DraftImageErrors, DraftImageResponses, EditData, EditErrors, EditResponses, EmailSetupData, EmailSetupErrors, EmailSetupResponses, ExchangeData, ExchangeErrors, ExchangeResponses, ForgotData, ForgotErrors, ForgotResponses, GalleryCatalogData, GalleryCatalogResponses, GalleryImageData, GalleryImageErrors, GalleryImageResponses, GalleryWorkData, GalleryWorkErrors, GalleryWorkResponses, HealthData, HealthResponses, InquireData, InquireErrors, InquireResponses, ListData, ListErrors, ListResponses, LogoutData, LogoutResponses, McpData, McpErrors, McpResponses, PreviewData, PreviewErrors, PreviewResponses, PublicCvData, PublicCvResponses, PublicHeaderData, PublicHeaderResponses, PublicPageData, PublicPageResponses, PublicPortraitData, PublicPortraitErrors, PublicPortraitResponses, PublicProfileData, PublicProfileResponses, ReadData, ReadErrors, ReadResponses, RequestDraftLinkData, RequestDraftLinkErrors, RequestDraftLinkResponses, SaveHeaderData, SaveHeaderErrors, SaveHeaderResponses, SavePageData, SavePageErrors, SavePageResponses, SavePaintingData, SavePaintingErrors, SavePaintingResponses, SaveProfileData, SaveProfileErrors, SaveProfileResponses, SetupGuideData, SetupGuideResponses, SignedInData, SignedInResponses, UploadData, UploadErrors, UploadResponses, WhoamiData, WhoamiErrors, WhoamiResponses } from './types.gen';
+import type { AddPaintingData, AddPaintingErrors, AddPaintingResponses, AdminHeaderData, AdminHeaderResponses, AdminPageData, AdminPageResponses, AdminPortraitData, AdminPortraitErrors, AdminPortraitResponses, AdminProfileData, AdminProfileResponses, ChangeStatusData, ChangeStatusErrors, ChangeStatusResponses, CreateData, CreateErrors, CreateResponses, DailyArtData, DailyArtErrors, DailyArtResponses, DailyImageData, DailyImageErrors, DailyImageResponses, DecideHeaderData, DecideHeaderErrors, DecideHeaderResponses, DecidePageData, DecidePageErrors, DecidePageResponses, DecideProfileData, DecideProfileErrors, DecideProfileResponses, DraftCatalogData, DraftCatalogErrors, DraftCatalogResponses, DraftImageData, DraftImageErrors, DraftImageResponses, EditData, EditErrors, EditResponses, EmailSetupData, EmailSetupErrors, EmailSetupResponses, ExchangeData, ExchangeErrors, ExchangeResponses, ForgotData, ForgotErrors, ForgotResponses, GalleryCatalogData, GalleryCatalogResponses, GalleryImageData, GalleryImageErrors, GalleryImageResponses, GalleryWorkData, GalleryWorkErrors, GalleryWorkResponses, HealthData, HealthResponses, InquireData, InquireErrors, InquireResponses, ListData, ListErrors, ListResponses, LogoutData, LogoutResponses, McpData, McpErrors, McpResponses, PreviewData, PreviewErrors, PreviewResponses, PublicHeaderData, PublicHeaderResponses, PublicPageData, PublicPageResponses, PublicPortraitData, PublicPortraitErrors, PublicPortraitResponses, PublicProfileData, PublicProfileResponses, ReadData, ReadErrors, ReadResponses, RequestDraftLinkData, RequestDraftLinkErrors, RequestDraftLinkResponses, SaveHeaderData, SaveHeaderErrors, SaveHeaderResponses, SavePageData, SavePageErrors, SavePageResponses, SavePaintingData, SavePaintingErrors, SavePaintingResponses, SaveProfileData, SaveProfileErrors, SaveProfileResponses, SetupGuideData, SetupGuideResponses, SignedInData, SignedInResponses, UploadData, UploadErrors, UploadResponses, WhoamiData, WhoamiErrors, WhoamiResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -28,16 +28,6 @@ export const draftCatalog = <ThrowOnError extends boolean = false>(options?: Opt
             type: 'apiKey'
         }],
     url: '/draft',
-    ...options
-});
-
-export const adminCv = <ThrowOnError extends boolean = false>(options?: Options<AdminCvData, ThrowOnError>) => (options?.client ?? client).get<AdminCvResponses, unknown, ThrowOnError>({
-    security: [{
-            in: 'cookie',
-            name: '__Host-gallery_admin',
-            type: 'apiKey'
-        }],
-    url: '/draft/cv.pdf',
     ...options
 });
 
@@ -316,8 +306,6 @@ export const forgot = <ThrowOnError extends boolean = false>(options: Options<Fo
  * Browse up to 50 published works. Private records never appear as cursors.
  */
 export const galleryCatalog = <ThrowOnError extends boolean = false>(options?: Options<GalleryCatalogData, ThrowOnError>) => (options?.client ?? client).get<GalleryCatalogResponses, unknown, ThrowOnError>({ url: '/gallery', ...options });
-
-export const publicCv = <ThrowOnError extends boolean = false>(options?: Options<PublicCvData, ThrowOnError>) => (options?.client ?? client).get<PublicCvResponses, unknown, ThrowOnError>({ url: '/gallery/cv.pdf', ...options });
 
 export const publicHeader = <ThrowOnError extends boolean = false>(options?: Options<PublicHeaderData, ThrowOnError>) => (options?.client ?? client).get<PublicHeaderResponses, unknown, ThrowOnError>({ url: '/gallery/header', ...options });
 

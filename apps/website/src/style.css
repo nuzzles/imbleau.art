@@ -813,8 +813,51 @@ form h2,
 .artist-page .solid {
     margin-top: 22px;
 }
+.cv-page {
+    padding-block: clamp(28px, 4vw, 64px);
+}
+.cv-page .artist-page-inner {
+    max-width: 1280px;
+    grid-template-columns: minmax(185px, 1fr) minmax(0, 3fr);
+    align-items: start;
+}
+.cv-tools {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-inline: 12px;
+    border: 1px solid var(--line);
+    border-bottom: 0;
+    font-size: 0.9rem;
+    background: var(--paper);
+}
+.cv-frame {
+    position: relative;
+    height: clamp(350px, 78svh, 1050px);
+    border: 1px solid var(--line);
+    background: #e4e3db;
+}
+.cv-scroll {
+    position: absolute;
+    inset: 0;
+    overflow: auto;
+}
+.cv-scroll:focus-visible {
+    outline: 3px solid #a85327;
+    outline-offset: 2px;
+}
+.cv-frame > [role="status"] {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    padding: 20px;
+    background: var(--paper);
+}
 @media (max-width: 680px) {
-    .artist-page-inner {
+    .artist-page-inner,
+    .cv-page .artist-page-inner {
         grid-template-columns: minmax(0, 1fr);
     }
 }
