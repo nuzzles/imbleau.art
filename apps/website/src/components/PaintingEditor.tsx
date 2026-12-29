@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Check } from "lucide-react"
 import { failure, priceInCents, type Gallery, type Work } from "../gallery"
 import type { Availability, Details, Visibility } from "../generated/api"
-import { PhotoEditor, type PhotoChange } from "./PhotoEditor"
+import { PhotoAlert, PhotoEditor, type PhotoChange } from "./PhotoEditor"
 
 export function PaintingEditor({
     work,
@@ -21,6 +21,7 @@ export function PaintingEditor({
 }) {
     const details: Details = work?.details ?? { title: "", availability: "on_request" }
     const published = work?.visibility === "published"
+    const [progress, setProgress] = useState("")
     const [photo, setPhoto] = useState<PhotoChange>()
     const [visibility, setVisibility] = useState(work?.visibility ?? "draft")
     const [availability, setAvailability] = useState(details.availability)
@@ -34,7 +35,7 @@ export function PaintingEditor({
           ? "Move to drafts"
           : "Save draft"
     async function save(form: FormData) {
-        if (busy || photo === "reading" || (work && !work.revision)) return
+        if (busy || photo === "invalid" || (work && !work.revision)) return
         const text = (field: string) => String(form.get(field) ?? "").trim()
         const price = priceInCents(text("price"))
         if (!text("title") || new TextEncoder().encode(text("title")).length > 256)
@@ -74,7 +75,7 @@ export function PaintingEditor({
         setBusy(true)
         setError("")
         try {
-            const image_base64 = photo?.split(",")[1]
+            const upload = typeof photo === "object" ? await site.uploadPhoto(photo, setProgress) : undefined
             if (work) {
                 updated(
                     await site.savePainting({
@@ -82,15 +83,16 @@ export function PaintingEditor({
                         revision: work.revision!,
                         details: { ...changes, painted_on: painted_on || undefined },
                         visibility,
-                        image_base64,
+                        upload,
                     })
                 )
             } else {
-                updated(await site.addPainting({ details: { ...changes, painted_on }, image_base64 }))
+                updated(await site.addPainting({ details: { ...changes, painted_on }, upload }))
             }
         } catch (e) {
             setError(failure(e))
         } finally {
+            setProgress("")
             setBusy(false)
         }
     }
@@ -107,10 +109,11 @@ export function PaintingEditor({
                 <p>To replace the photo, move this painting to drafts first.</p>
             ) : (
                 <PhotoEditor
-                    current={work?.has_photo ? site.image(work, true) : undefined}
+                    current={work?.has_photo ? site.image(work, 360) : undefined}
                     photo={photo}
                     change={(next) => {
                         if (next) setVisibility("draft")
+                        setError("")
                         setPhoto(next)
                     }}
                     disabled={busy}
@@ -191,14 +194,15 @@ export function PaintingEditor({
             {!published && (photo || !work?.has_photo) && (
                 <p>Save a draft with a photo and review it before publishing.</p>
             )}
-            {error && <p role="alert">{error}</p>}
+            {error && <PhotoAlert message={error} />}
+
             <div className="edit-row">
                 <button type="button" disabled={busy} onClick={cancel}>
                     Cancel
                 </button>
-                <button className="solid" disabled={busy || photo === "reading"}>
+                <button className="solid" aria-live="polite" disabled={busy || photo === "invalid"}>
                     <Check size={18} />
-                    {busy ? "Saving…" : button}
+                    {busy ? progress || "Saving…" : button}
                 </button>
             </div>
         </form>

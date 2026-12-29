@@ -79,6 +79,19 @@ resource "aws_cloudwatch_log_group" "gallery" {
   retention_in_days = 14
 }
 
+# Only temporary upload parts expire. Originals and display copies use UUID prefixes.
+resource "aws_s3_bucket_lifecycle_configuration" "photo_uploads" {
+  bucket     = aws_s3_bucket.photos.id
+  depends_on = [aws_s3_bucket_versioning.photos]
+  rule {
+    id     = "expire-upload-parts"
+    status = "Enabled"
+    filter { prefix = "incoming/" }
+    expiration { days = 1 }
+    noncurrent_version_expiration { noncurrent_days = 1 }
+  }
+}
+
 resource "aws_iam_role" "api" {
   name = local.api_name
   assume_role_policy = jsonencode({

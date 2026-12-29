@@ -1,7 +1,7 @@
 import { useRef, useState } from "react"
 import { CodeXml, X } from "lucide-react"
 import type { DailyArt, DailySize } from "../generated/api"
-import { label } from "../gallery"
+import { type Gallery, label, paintingSources } from "../gallery"
 import { LinkField, Share } from "./Share"
 
 export type Selection = DailyArt | "invalid" | "missing"
@@ -67,7 +67,7 @@ function Embed({ art }: { art: DailyArt }) {
     )
 }
 
-export function Today({ art }: { art: Selection }) {
+export function Today({ art, site }: { art: Selection; site: Gallery }) {
     if (typeof art === "string")
         return (
             <main className="empty" id="content">
@@ -80,7 +80,6 @@ export function Today({ art }: { art: Selection }) {
             </main>
         )
     const date = new Date(art.date).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" })
-    const sources = sizes.map((edge) => jpeg(art.image, edge) + " " + edge + "w")
     return (
         <main id="content" className="daily">
             <div className="dateline">
@@ -89,9 +88,9 @@ export function Today({ art }: { art: Selection }) {
             </div>
             <a className="daily-art" href={art.painting}>
                 <img
-                    srcSet={[...sources, art.image + " 1920w"].join(", ")}
+                    srcSet={paintingSources(site, art).srcSet}
                     sizes="min(84vw, 980px)"
-                    src={art.image}
+                    src={site.image(art)}
                     fetchPriority="high"
                     crossOrigin="anonymous"
                     alt={art.alt_text || art.title}

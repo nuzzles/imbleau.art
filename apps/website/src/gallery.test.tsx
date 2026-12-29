@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, expect, test, vi } from "vitest"
 import { SignIn } from "./components/SignIn"
 import { Portfolio } from "./components/Portfolio"
-import { archive, gallery, highlights, label, priceInCents, status, type Work } from "./gallery"
+import { failure, archive, gallery, highlights, label, priceInCents, status, type Work } from "./gallery"
 
 const painting: Work = {
     id: "oil",
@@ -28,7 +28,9 @@ test("keeps public environments on their own published catalog even with a draft
     for (const prefix of ["dev", "stg", ""]) {
         const site = gallery(prefix ? prefix + ".imbleau.art" : "imbleau.art", true)
         expect(site.draft).toBe(false)
-        expect(site.image(painting)).toBe("https://" + (prefix ? prefix + "." : "") + "imbleau.art/gallery/oil/preview")
+        expect(site.image(painting)).toBe(
+            "https://" + (prefix ? prefix + "." : "") + "imbleau.art/gallery/oil/preview?size=1920"
+        )
     }
 })
 test("public gallery provides contact and an uncropped detail view", () => {
@@ -57,7 +59,7 @@ test("private gallery includes drafts, omits inquiries and never asks for the ke
     expect(page).not.toContain("Studies")
     expect(page).toContain("Add painting")
     expect(page).toContain("Sign out")
-    expect(page).toContain("https://api-dev.imbleau.art/draft/study/preview")
+    expect(page).toContain("https://api-dev.imbleau.art/draft/study/preview?size=1920")
     expect(page).not.toMatch(/Contact|Inquire/)
     const locked = renderToStaticMarkup(<SignIn site={site} expired={false} />)
     expect(locked).toContain("Email me a sign-in link")
@@ -244,7 +246,7 @@ test("keeps sign-in links and private reads on the matching API", async () => {
         const site = gallery("admin" + suffix + ".imbleau.art")
         const api = "https://api" + suffix + ".imbleau.art"
         expect(site.draft).toBe(true)
-        expect(site.image(draft)).toBe(api + "/draft/study/preview")
+        expect(site.image(draft)).toBe(api + "/draft/study/preview?size=1920")
         const email = "test@example.org"
         expect(await site.requestLink(email)).toBe(202)
         const request = fetch.mock.lastCall![0] as Request
@@ -350,8 +352,7 @@ test("keeps the permalink and image pinned to the returned date across midnight"
     expect(page).toContain('aria-haspopup="dialog"')
     expect(page).not.toContain("Back to the gallery")
     expect(page).toMatch(/<footer>.*href="\/today" aria-current="page">Today<\/a>/)
-    for (const size of [360, 720, 1200])
-        expect(page).toContain(art.image.replaceAll("&", "&amp;") + "&amp;size=" + size + " " + size + "w")
+    for (const size of [360, 720, 1200]) expect(page).toContain(site.image(art, size) + " " + size + "w")
     expect(page).toContain('value="https://api-dev.imbleau.art/today.json"')
     expect(page).toContain('href="https://dev.imbleau.art/painting/oil"')
 })
@@ -361,8 +362,8 @@ test("opening a public painting directly defers unrelated gallery images", () =>
     const other = { ...painting, id: "second" }
     const html = renderToStaticMarkup(<Portfolio site={site} works={[painting, other]} initial={painting.id} />)
     expect(html.match(/<img /g)).toHaveLength(1)
-    expect(html).toContain("oil/preview?thumbnail=true 720w")
-    expect(html).toContain("oil/preview 1920w")
+    expect(html).toContain("oil/preview?size=720 720w")
+    expect(html).toContain("oil/preview?size=1920 1920w")
     expect(html).not.toContain("second/preview")
 })
 
@@ -505,4 +506,46 @@ test("saves new dated drafts through the admin session", async () => {
     expect(req.url).toBe("https://api-dev.imbleau.art/draft/paintings")
     expect(req.credentials).toBe("include")
     expect(await req.json()).toEqual(body)
+})
+
+test("refreshes private image URLs after a replacement without exposing revisions publicly", () => {
+    const site = gallery("admin.imbleau.art")
+    const next = { ...draft, revision: 2 }
+    expect(site.image(next, 360)).not.toBe(site.image({ ...draft, revision: 1 }, 360))
+    expect(site.portrait(2)).not.toBe(site.portrait(1))
+    expect(gallery("imbleau.art").image(next)).not.toContain("revision")
+})
+
+test("uploads the original phone file in bounded binary parts, regardless of its reported MIME", async () => {
+    const site = gallery("admin.imbleau.art")
+    const bytes = new Uint8Array(4 * 1024 * 1024 + 2)
+    bytes.set([125, 33], bytes.length - 2)
+    const file = new File([bytes], "IMG.heic")
+    const fetch = vi.fn<(request: Request) => Promise<Response>>(async () => new Response(null, { status: 204 }))
+    vi.stubGlobal("fetch", fetch)
+    const progress = vi.fn()
+    const upload = await site.uploadPhoto(file, progress)
+    expect(upload.parts).toBe(2)
+    expect(progress).toHaveBeenLastCalledWith("Preparing photo…")
+    const requests = fetch.mock.calls.map(([request]) => request)
+    for (const [index, request] of requests.entries()) {
+        expect(request.url).toBe("https://api.imbleau.art/draft/uploads/" + upload.id + "/" + index)
+        expect(request.credentials).toBe("include")
+        expect(request.headers.get("Content-Type")).toBe("application/octet-stream")
+    }
+    expect((await requests[0].arrayBuffer()).byteLength).toBe(4194304)
+    expect(Array.from(new Uint8Array(await requests[1].arrayBuffer()))).toEqual([125, 33])
+})
+
+test("reports a rejected upload without silently saving a draft or retrying an expired session", async () => {
+    const site = gallery("admin.imbleau.art")
+    const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ error: "Could not open this photo." }, { status: 400 }))
+        .mockResolvedValueOnce(new Response(null, { status: 401 }))
+    vi.stubGlobal("fetch", fetch)
+    const upload = () => site.uploadPhoto(new File(["broken"], "photo.jpg"), vi.fn()).catch(failure)
+    expect(await upload()).toBe("Could not open this photo.")
+    expect(await upload()).toContain("session expired")
+    expect(fetch).toHaveBeenCalledTimes(2)
 })

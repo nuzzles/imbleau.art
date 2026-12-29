@@ -3,9 +3,10 @@ import { ArrowRight, Pencil, Check } from "lucide-react"
 import portrait from "../roselynn.webp"
 import { failure, type Gallery } from "../gallery"
 import type { Decision, ProfilePreview } from "../generated/api"
-import { PhotoEditor, type PhotoChange } from "./PhotoEditor"
+import { PhotoAlert, PhotoEditor, type PhotoChange } from "./PhotoEditor"
 
 export function About({ home, site, initial }: { home: string; site: Gallery; initial: ProfilePreview }) {
+    const [progress, setProgress] = useState("")
     const [photo, setPhoto] = useState<PhotoChange>()
     const [preview, setPreview] = useState(initial)
     const [editing, setEditing] = useState(false)
@@ -15,10 +16,10 @@ export function About({ home, site, initial }: { home: string; site: Gallery; in
     const [decision, setDecision] = useState<Decision | null>(null)
     const heading = useRef<HTMLHeadingElement>(null)
     const { profile, revision, has_draft } = preview
-    const current = profile.has_portrait ? site.portrait() : portrait
+    const current = profile.has_portrait ? site.portrait(revision) : portrait
     const focusTitle = () => requestAnimationFrame(() => heading.current?.focus())
     async function update(action: Decision | "save", form?: FormData) {
-        if (busy || photo === "reading") return
+        if (busy || photo === "invalid") return
         setBusy(true)
         setError("")
         setMessage("")
@@ -29,7 +30,7 @@ export function About({ home, site, initial }: { home: string; site: Gallery; in
                         revision,
                         headline: String(form.get("headline")),
                         summary: String(form.get("summary")),
-                        image_base64: photo?.split(",")[1],
+                        upload: typeof photo === "object" ? await site.uploadPhoto(photo, setProgress) : undefined,
                         reset_portrait: photo === "reset",
                     })
                 )
@@ -49,6 +50,7 @@ export function About({ home, site, initial }: { home: string; site: Gallery; in
         } catch (e) {
             setError(failure(e))
         } finally {
+            setProgress("")
             setBusy(false)
         }
     }
@@ -121,7 +123,10 @@ export function About({ home, site, initial }: { home: string; site: Gallery; in
                         current={current}
                         original={portrait}
                         photo={photo}
-                        change={setPhoto}
+                        change={(next) => {
+                            setError("")
+                            setPhoto(next)
+                        }}
                         disabled={busy}
                     />
                     <label>
@@ -145,12 +150,12 @@ export function About({ home, site, initial }: { home: string; site: Gallery; in
                         >
                             Cancel
                         </button>
-                        <button className="solid" disabled={busy || photo === "reading"}>
+                        <button className="solid" aria-live="polite" disabled={busy || photo === "invalid"}>
                             <Check size={18} />
-                            {busy ? "Saving…" : "Save and preview"}
+                            {busy ? progress || "Saving…" : "Save and preview"}
                         </button>
                     </div>
-                    {error && <p role="alert">{error}</p>}
+                    {error && <PhotoAlert message={error} />}
                 </form>
             ) : (
                 <>

@@ -119,12 +119,13 @@ pub async fn work(State(app): State<Shared>, Path(id): Path<String>) -> Result<J
 pub struct ImageSize {
     #[serde(default)]
     thumbnail: bool,
+    pub size: Option<u32>,
 }
 
-/// Display the published JPEG without camera metadata.
+/// Display the published painting without camera metadata.
 #[utoipa::path(get, path="/gallery/{id}/preview", operation_id="gallery_image", tag="Gallery",
-    params(("id"=String,Path,description="Published painting ID"),("thumbnail"=Option<bool>,Query,description="Resize for the gallery grid")),
-    responses((status=200,body=inline(crate::ImageBytes),content_type="image/jpeg",description="Display copy"),(status=404,description="Work unavailable")))]
+    params(("id"=String,Path,description="Published painting ID"),("size"=Option<u32>,Query,description="WebP long edge (360, 720, 1200 or 1920)"),("thumbnail"=Option<bool>,Query,description="Resize for the gallery grid")),
+    responses((status=200,content((inline(crate::ImageBytes)="image/jpeg"),(inline(crate::ImageBytes)="image/webp")),description="Display copy"),(status=404,description="Work unavailable")))]
 pub async fn image(
     State(app): State<Shared>,
     Path(id): Path<String>,
@@ -138,21 +139,18 @@ impl Audience {
         if !self.includes(&p) {
             return Err(Error::Missing);
         }
-        let jpeg = app
-            .display(
+        let (mime, bytes) = app
+            .web_image(
                 &p.photo_id.ok_or(Error::Missing)?,
-                size.thumbnail.then_some(720),
+                size.size,
+                size.thumbnail,
             )
             .await?;
         let cache = match self {
             Self::Public => crate::photos::PUBLIC_CACHE,
             Self::Artist => "private, no-store",
         };
-        Ok((
-            [("content-type", "image/jpeg"), ("cache-control", cache)],
-            jpeg,
-        )
-            .into_response())
+        Ok(([("content-type", mime), ("cache-control", cache)], bytes).into_response())
     }
 }
 

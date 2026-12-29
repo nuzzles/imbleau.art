@@ -1164,7 +1164,24 @@ dialog.edit {
     height: 128px;
     object-fit: contain;
 }
+.photo-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    border: 2px solid currentColor;
+    padding: 12px;
+    background: #fff4ef;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.photo-alert svg {
+    flex-shrink: 0;
+}
+.photo-editor .photo-alert {
+    margin-top: 12px;
+}
 .photo-editor > div {
+    min-width: 0;
     flex: 1 1 230px;
 }
 .photo-editor p:not([role]) {

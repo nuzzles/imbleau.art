@@ -134,6 +134,29 @@ To replace a photo, save the painting as a draft first. Upload a photo, save the
 draft, review it and then change visibility to Published. This temporarily removes
 a previously published work from the public gallery.
 
+### Phone photos
+
+Choose **Upload photo** in the painting or profile editor and save the draft.
+Review the saved photo before publishing. A browser that cannot preview HEIC
+locally can still upload it. Leave the page open while the photo uploads.
+The editor retries interrupted parts and brings errors into view.
+
+The admin site accepts still photos up to 64 MiB and 64 megapixels, with
+a maximum edge of 20,000 pixels and decoder memory limits. It recognizes
+JPEG, HEIC/HEIF, AVIF, PNG, WebP, GIF, BMP and TIFF by content. Animated
+images use a still frame. Unreadable or unsupported files leave the draft
+unchanged. The artist key upload and inline base64 clients retain their
+4 MiB request limit.
+
+The browser sends up to 16 binary parts of 4 MiB (last part may be shorter)
+to authenticated `POST /draft/uploads/{id}/{part}` with a fresh UUID and
+zero-based part numbers. Pass `upload` containing `id` and `parts` on the
+draft save instead of `image_base64`. The server stores the exact uploaded
+bytes privately and creates display copies without camera metadata.
+Only temporary parts under `incoming/` expire. No upload changes visibility.
+
+### Painting status and profile
+
 Choose a painting to mark it sold or undo a sale. Sold works keep their publication
 state. Deleting archives a painting and removes it from the public site. Restoring
 always returns it to Drafts. On About, save and preview the portrait, headline and
@@ -173,13 +196,17 @@ When `has_portrait` is true, use `GET /gallery/profile/portrait`. Otherwise the
 website displays the default portrait. The admin preview uses `GET /draft/profile/portrait`.
 
 Public visitors can page through `GET /gallery`, read one published work at
-`GET /gallery/{id}`, load a JPEG from
-`GET /gallery/{id}/preview` and send `name`, `email`, `message` and an optional
+`GET /gallery/{id}`, load a painting from
+`GET /gallery/{id}/preview` (JPEG by default) and send `name`, `email`, `message` and an optional
 published `painting_id` to `POST /gallery/inquiries`. SES uses the visitor’s
 validated address as Reply-To. General and painting inquiries go only to the
 [contact alias](../../terraform/README.md#artist-mail). Each deployment reserves at most 25 inquiry sends per UTC day, shared across
 general and painting inquiries. A full quota returns HTTP 429. Failed sends
 count toward the limit. Local mode validates requests without sending mail.
+
+For painting previews and profile portraits, request `?size=360`, `720`,
+`1200` or `1920` for WebP at that maximum long edge. Missing WebPs fall
+back to JPEG during rollout. Existing JPEG embeds keep their URLs.
 
 The public detail and image routes return 404 for missing, draft, private or
 archived works. Only authenticated clients see revisions and only artist key holders see photo IDs.

@@ -33,7 +33,7 @@ use utoipa_swagger_ui::SwaggerUi;
 #[openapi(
     info(title = "imbleau.art Gallery API", description = "Browse published works and send inquiries without a key. Use the artist key to manage paintings and photos. Gallery administration requires a browser session issued through email or MCP."),
     components(schemas(daily::DailySize)),
-    paths(health, daily::daily_art, daily::daily_image, draft::setup_guide, draft::email_setup, profile::public_profile, profile::public_portrait, profile::admin_profile, profile::admin_portrait, profile::save_profile, profile::decide_profile, pages::public_page, pages::admin_page, pages::save_page, pages::decide_page, site_header::public_header, site_header::admin_header, site_header::save_header, site_header::decide_header, draft::add_painting, draft::save_painting, draft::change_status, draft::signed_in, draft::catalog, draft::sign_in, draft::image, draft::exchange, draft::logout, public::catalog, public::work, public::image, public::inquire, whoami, auth::forgot, list, read, create, edit, upload, preview, mcp::service),
+    paths(health, photos::upload_part, daily::daily_art, daily::daily_image, draft::setup_guide, draft::email_setup, profile::public_profile, profile::public_portrait, profile::admin_profile, profile::admin_portrait, profile::save_profile, profile::decide_profile, pages::public_page, pages::admin_page, pages::save_page, pages::decide_page, site_header::public_header, site_header::admin_header, site_header::save_header, site_header::decide_header, draft::add_painting, draft::save_painting, draft::change_status, draft::signed_in, draft::catalog, draft::sign_in, draft::image, draft::exchange, draft::logout, public::catalog, public::work, public::image, public::inquire, whoami, auth::forgot, list, read, create, edit, upload, preview, mcp::service),
     modifiers(&SecurityAddon),
     tags((name = "Service"), (name = "Drafts", description = "Gallery administration through email or MCP"), (name = "Gallery"), (name = "Paintings"), (name = "Photos"), (name = "MCP"))
 )]
@@ -230,7 +230,7 @@ async fn create(
     State(app): State<Shared>,
     Json(details): Json<NewPainting>,
 ) -> Result<Json<Painting>> {
-    Ok(Json(app.create(details, None).await?))
+    Ok(Json(app.create(details, None, None).await?))
 }
 
 /// Update details, price or visibility using the latest revision.

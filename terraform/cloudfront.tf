@@ -37,7 +37,7 @@ resource "aws_cloudfront_response_headers_policy" "site" {
 
   security_headers_config {
     content_security_policy {
-      content_security_policy = "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; connect-src 'self' ${local.api_origin}; img-src 'self' data: ${local.api_origin}; object-src 'none'; upgrade-insecure-requests"
+      content_security_policy = "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; connect-src 'self' ${local.api_origin}; img-src 'self' data: blob: ${local.api_origin}; object-src 'none'; upgrade-insecure-requests"
       override                = true
     }
 

@@ -225,7 +225,9 @@ async fn add_painting(
     State(app): State<Shared>,
     Json(draft): Json<NewDraft>,
 ) -> Result<Json<public::Work>> {
-    let painting = app.create(draft.details, draft.image_base64).await?;
+    let painting = app
+        .create(draft.details, draft.image_base64, draft.upload)
+        .await?;
     Ok(Json(public::Work::admin(painting)))
 }
 
@@ -264,8 +266,8 @@ async fn catalog(
 
 /// Read a draft display copy.
 #[utoipa::path(get,path="/draft/{id}/preview", operation_id="draft_image",tag="Drafts",security(("draft_view"=[])),
-    params(("id"=String,Path,description="Painting ID"),("thumbnail"=Option<bool>,Query,description="Resize for the gallery grid")),
-    responses((status=200,body=inline(crate::ImageBytes),content_type="image/jpeg",description="Display copy"),(status=401,description="Sign in by email or MCP")))]
+    params(("id"=String,Path,description="Painting ID"),("revision"=Option<i64>,Query,description="Refresh the preview after edits"),("size"=Option<u32>,Query,description="WebP long edge (360, 720, 1200 or 1920)"),("thumbnail"=Option<bool>,Query,description="Resize for the gallery grid")),
+    responses((status=200,content((inline(crate::ImageBytes)="image/jpeg"),(inline(crate::ImageBytes)="image/webp")),description="Display copy"),(status=401,description="Sign in by email or MCP")))]
 async fn image(
     State(app): State<Shared>,
     Path(id): Path<String>,
@@ -289,6 +291,10 @@ pub fn routes(app: &Shared) -> Router<Shared> {
         .route(
             "/draft/pages/{page}/decision",
             post(crate::pages::decide_page),
+        )
+        .route(
+            "/draft/uploads/{id}/{part}",
+            post(crate::photos::upload_part).layer(DefaultBodyLimit::max(crate::photos::MAX)),
         )
         .route("/draft/paintings", post(add_painting).layer(photo_limit))
         .route("/draft/painting", post(save_painting).layer(photo_limit))
