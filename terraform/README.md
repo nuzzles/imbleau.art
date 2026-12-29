@@ -176,8 +176,12 @@ per UTC day per environment, independent of admin mail.
 
 ### Image delivery and retention
 
-Upload creates 360, 720 and 1200 px variants from the metadata-free display
-JPEG in the private photo bucket. To populate missing sizes for older photos
+The private photo bucket keeps each original, WebPs at 360, 720, 1200
+and 1920 pixels on the long edge, plus the existing JPEG sizes and display
+preview. Images are never enlarged. Temporary admin uploads use the separate
+`incoming/` prefix. Its lifecycle expires parts after one day and noncurrent
+versions one day later. Deploy the API, lifecycle and CloudFront function
+before the updated client. To populate missing sizes for older photos
 set `PHOTO_BUCKET` to the environment's photo bucket and run
 `cargo run --locked -p art_api --bin backfill_photos` with operator credentials.
 This only reads previews and conditionally creates missing files. It never

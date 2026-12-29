@@ -1,7 +1,7 @@
 use crate::{App, Error, Result, Shared, db::profile::Profile};
 use axum::{
     Json,
-    extract::State,
+    extract::{Query, State},
     response::{IntoResponse, Response},
 };
 use schemars::JsonSchema;
@@ -38,6 +38,7 @@ pub struct ProfileEdit {
     summary: Option<String>,
     /// Optional JPEG, PNG or WebP up to 4 MiB. Omit to keep the existing portrait.
     image_base64: Option<String>,
+    upload: Option<crate::photos::Upload>,
     /// Restore the original site portrait in this draft.
     #[serde(default)]
     reset_portrait: bool,
@@ -106,6 +107,7 @@ impl App {
         if edit.headline.is_none()
             && edit.summary.is_none()
             && edit.image_base64.is_none()
+            && edit.upload.is_none()
             && !edit.reset_portrait
         {
             return Err(Error::Bad("Choose a field to edit"));
@@ -128,12 +130,12 @@ impl App {
             content.summary = Some(body.to_owned());
         }
         if edit.reset_portrait {
-            if edit.image_base64.is_some() {
+            if edit.image_base64.is_some() || edit.upload.is_some() {
                 return Err(Error::Bad("Choose one portrait change"));
             }
             content.portrait = None;
-        } else if let Some(image) = edit.image_base64 {
-            content.portrait = Some(self.store_encoded_photo(image).await?);
+        } else if let Some(photo) = self.save_photo(edit.image_base64, edit.upload).await? {
+            content.portrait = Some(photo);
         }
         row.draft = Some(serde_json::to_string(&content)?);
         self.save_profile(row).await
@@ -151,16 +153,17 @@ impl App {
         self.save_profile(row).await
     }
 
-    async fn portrait(&self, admin: bool) -> Result<Response> {
+    async fn portrait(&self, admin: bool, size: crate::public::ImageSize) -> Result<Response> {
         let photo = Contents::read(&self.db.profile().await?, admin)?
             .portrait
             .ok_or(Error::Missing)?;
+        let (mime, bytes) = self.web_image(&photo, size.size, false).await?;
         Ok((
             [
-                ("content-type", "image/jpeg"),
+                ("content-type", mime),
                 ("cache-control", "private, no-store"),
             ],
-            self.read_preview(&photo).await?,
+            bytes,
         )
             .into_response())
     }
@@ -173,14 +176,20 @@ pub async fn public_profile(State(app): State<Shared>) -> Result<Json<Biography>
     ))
 }
 
-#[utoipa::path(get, path="/gallery/profile/portrait",tag="Gallery",responses((status=200,body=inline(crate::ImageBytes),content_type="image/jpeg",description="Published portrait"),(status=404,description="Use default portrait")))]
-pub async fn public_portrait(State(app): State<Shared>) -> Result<Response> {
-    app.portrait(false).await
+#[utoipa::path(get, path="/gallery/profile/portrait",params(("size"=Option<u32>,Query,description="WebP long edge in pixels")),tag="Gallery",responses((status=200,content((inline(crate::ImageBytes)="image/jpeg"),(inline(crate::ImageBytes)="image/webp")),description="Published portrait"),(status=404,description="Use default portrait")))]
+pub async fn public_portrait(
+    State(app): State<Shared>,
+    Query(size): Query<crate::public::ImageSize>,
+) -> Result<Response> {
+    app.portrait(false, size).await
 }
 
-#[utoipa::path(get,path="/draft/profile/portrait",tag="Drafts",security(("draft_view"=[])),responses((status=200,body=inline(crate::ImageBytes),content_type="image/jpeg",description="Portrait preview"),(status=404,description="Use default portrait")))]
-pub async fn admin_portrait(State(app): State<Shared>) -> Result<Response> {
-    app.portrait(true).await
+#[utoipa::path(get,path="/draft/profile/portrait",params(("revision"=Option<i64>,Query,description="Refresh the preview after edits"),("size"=Option<u32>,Query,description="WebP long edge in pixels")),tag="Drafts",security(("draft_view"=[])),responses((status=200,content((inline(crate::ImageBytes)="image/jpeg"),(inline(crate::ImageBytes)="image/webp")),description="Portrait preview"),(status=404,description="Use default portrait")))]
+pub async fn admin_portrait(
+    State(app): State<Shared>,
+    Query(size): Query<crate::public::ImageSize>,
+) -> Result<Response> {
+    app.portrait(true, size).await
 }
 
 #[utoipa::path(get,path="/draft/profile",tag="Drafts",security(("draft_view"=[])),responses((status=200,body=ProfilePreview,description="Latest biography, including unpublished changes")))]

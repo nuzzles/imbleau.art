@@ -27,6 +27,9 @@ test("only public previews and their size selector reach the image origin", () =
     const uri = "/gallery/00000000-0000-0000-0000-000000000001/preview"
     assert.deepEqual(edge(uri, { thumbnail: "false", extra: "test" }).querystring, {})
     assert.deepEqual(edge(uri, { thumbnail: "true" }).querystring, { thumbnail: { value: "true" } })
+    for (const size of ["360", "720", "1200", "1920"])
+        assert.deepEqual(edge(uri, { size, thumbnail: "true", other: "secret" }).querystring, { size: { value: size } })
+    assert.equal(edge(uri, { size: "480" }).statusCode, 400)
     assert.equal(edge(uri.replace("/gallery/", "/draft/"), {}).statusCode, 404)
     assert.equal(edge("/gallery/profile/portrait", {}).statusCode, 404)
 })

@@ -95,8 +95,8 @@ function Painting({
     return (
         <img
             ref={lazy ? observeThumbnail : undefined}
-            data-thumbnail={lazy ? site.image(work, true) : undefined}
-            {...(!lazy && !expanded && (hero || !site.draft) ? paintingSources(site, work, hero) : {})}
+            data-thumbnail={lazy ? site.image(work, 720) : undefined}
+            {...(!lazy && !expanded ? paintingSources(site, work, hero) : {})}
             src={lazy ? undefined : site.image(work)}
             fetchPriority={lazy ? "low" : "high"}
             alt={
@@ -582,7 +582,7 @@ export function Portfolio({
                 </nav>
             </header>
             {daily ? (
-                <Today art={daily} />
+                <Today art={daily} site={site} />
             ) : !site.draft && initial && !first ? (
                 <main className="empty" id="content">
                     <h1>Painting unavailable</h1>

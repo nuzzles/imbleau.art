@@ -23,7 +23,10 @@ function handler(event) {
             clean.size = query.size
         }
     } else if (/^\/gallery\/[a-f0-9-]{36}\/preview$/.test(request.uri)) {
-        if (query.thumbnail) {
+        if (query.size) {
+            if (query.size.multiValue || !/^(360|720|1200|1920)$/.test(query.size.value)) return { statusCode: 400 }
+            clean.size = query.size
+        } else if (query.thumbnail) {
             if (query.thumbnail.multiValue || !/^(true|false)$/.test(query.thumbnail.value)) return { statusCode: 400 }
             if (query.thumbnail.value === "true") clean.thumbnail = query.thumbnail
         }

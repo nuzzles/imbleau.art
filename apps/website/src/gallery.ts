@@ -1,4 +1,5 @@
 import {
+    uploadPart,
     adminProfile,
     adminPage,
     publicPage,
@@ -44,6 +45,11 @@ import { createClient } from "./generated/api/client"
 
 export type { Work } from "./generated/api"
 
+class SaveError extends Error {}
+
+const partSize = 4 * 1024 * 1024
+export const maxPhotoBytes = 16 * partSize
+
 export function gallery(host: string, preview = false) {
     const local = host === "localhost" || host === "127.0.0.1"
     const draft =
@@ -59,10 +65,19 @@ export function gallery(host: string, preview = false) {
     const publicOrigin = api.replace(/api[.-]/, "")
     const images = local ? api : publicOrigin
     const client = createClient({ baseUrl: api, credentials: draft ? "include" : "omit", redirect: "error" })
-    client.interceptors.error.use(
-        (_, response) =>
-            new Error(response?.status === 401 ? "locked" : response?.status === 409 ? "conflict" : "unavailable")
-    )
+    client.interceptors.error.use((error, response) => {
+        if (
+            response?.status === 400 &&
+            error &&
+            typeof error === "object" &&
+            "error" in error &&
+            typeof error.error === "string"
+        )
+            return new SaveError(error.error)
+        if (response?.status === 413)
+            return new SaveError("The photo is too large. Try a different photo or a screenshot.")
+        return new Error(response?.status === 401 ? "locked" : response?.status === 409 ? "conflict" : "unavailable")
+    })
     const options = { client, throwOnError: true } as const
     const catalog = draft ? draftCatalog : galleryCatalog
 
@@ -109,10 +124,37 @@ export function gallery(host: string, preview = false) {
         },
         saveHeader: async (body: HeaderEdit) => (await saveHeader({ ...options, body })).data,
         decideHeader: async (body: ProfileDecision) => (await decideHeader({ ...options, body })).data,
-        portrait: () =>
+        async uploadPhoto(file: File, progress: (message: string) => void) {
+            if (!draft || !file.size || file.size > maxPhotoBytes) throw new SaveError("Choose a photo up to 64 MB.")
+            const id = crypto.randomUUID()
+            const parts = Math.ceil(file.size / partSize)
+            for (let part = 0; part < parts; part++) {
+                const body = file.slice(part * partSize, (part + 1) * partSize)
+                // Replacing a temporary part is safe. Never retry the final draft write automatically.
+                for (let attempt = 0; ; attempt++) {
+                    progress(
+                        attempt
+                            ? "Retrying photo upload…"
+                            : "Uploading photo… " + Math.floor((part * 100) / parts) + "%"
+                    )
+                    try {
+                        await uploadPart({ ...options, path: { id, part }, body })
+                        break
+                    } catch (e) {
+                        if (!(e instanceof Error) || e.message !== "unavailable") throw e
+                        if (attempt === 2)
+                            throw new SaveError("The photo didn’t upload. Check your connection and tap Save again.")
+                        await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)))
+                    }
+                }
+            }
+            progress("Preparing photo…")
+            return { id, parts }
+        },
+        portrait: (revision: number) =>
             draft
-                ? client.buildUrl<AdminPortraitData>({ url: "/draft/profile/portrait" })
-                : client.buildUrl<PublicPortraitData>({ url: "/gallery/profile/portrait" }),
+                ? client.buildUrl<AdminPortraitData>({ url: "/draft/profile/portrait", query: { size: 720, revision } })
+                : client.buildUrl<PublicPortraitData>({ url: "/gallery/profile/portrait", query: { size: 720 } }),
         saveProfile: async (body: ProfileEdit) => (await saveProfile({ ...options, body })).data,
         decideProfile: async (body: ProfileDecision) => (await decideProfile({ ...options, body })).data,
         addPainting: async (body: NewDraft) => (await addPainting({ ...options, body })).data,
@@ -122,14 +164,18 @@ export function gallery(host: string, preview = false) {
         requestKey: async (email: string) => (await emailSetup({ client, body: { email } })).response?.status,
         draft,
         localPreview: draft && host === "localhost",
-        image: ({ id }: Pick<Work, "id">, thumbnail?: boolean) =>
+        image: ({ id, revision }: Pick<Work, "id" | "revision">, size = 1920) =>
             draft
-                ? client.buildUrl<DraftImageData>({ url: "/draft/{id}/preview", path: { id }, query: { thumbnail } })
+                ? client.buildUrl<DraftImageData>({
+                      url: "/draft/{id}/preview",
+                      path: { id },
+                      query: { size, revision: revision ?? undefined },
+                  })
                 : client.buildUrl<GalleryImageData>({
                       baseUrl: images,
                       url: "/gallery/{id}/preview",
                       path: { id },
-                      query: { thumbnail },
+                      query: { size },
                   }),
         async requestLink(email: string) {
             const { response } = await requestDraftLink({ client, body: { email } })
@@ -171,9 +217,9 @@ export function gallery(host: string, preview = false) {
 
 export type Gallery = ReturnType<typeof gallery>
 
-export function paintingSources(site: Gallery, work: Pick<Work, "id">, hero = false) {
+export function paintingSources(site: Gallery, work: Pick<Work, "id" | "revision">, hero = false) {
     return {
-        srcSet: site.image(work, true) + " 720w, " + site.image(work) + " 1920w",
+        srcSet: [360, 720, 1200, 1920].map((edge) => site.image(work, edge) + " " + edge + "w").join(", "),
         sizes: hero ? "(max-width: 680px) min(100vw, 400px), 100vw" : "(max-width: 920px) calc(94vw - 32px), 62vw",
     }
 }
@@ -267,6 +313,7 @@ export function status({ details: d }: Work) {
 }
 
 export function failure(error: unknown) {
+    if (error instanceof SaveError) return error.message
     if (error instanceof Error && error.message === "conflict")
         return "Someone saved a change. Refresh the page to see the latest version before editing."
     if (error instanceof Error && error.message === "locked")

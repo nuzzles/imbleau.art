@@ -310,6 +310,7 @@ try {
     assert.equal(approved.has_draft, false)
     assert.deepEqual(await readBio(), saved.profile)
     assert.equal((await http("GET", "/gallery/profile/portrait", undefined, 200, false)).readUInt16BE(), 0xffd8)
+    assert.equal((await fetch(origin + "/gallery/profile/portrait?size=720")).headers.get("content-type"), "image/webp")
     const reset = { revision: approved.revision, reset_portrait: true }
     await update("/draft/profile", { ...edit, ...reset }, 400)
     const original = await update("/draft/profile", reset)
@@ -361,6 +362,12 @@ try {
         visibility: "published",
     })
     assert.deepEqual(await http("GET", publicPhoto, undefined, 200, false), preview)
+    for (const edge of [360, 720, 1200, 1920]) {
+        const webp = await fetch(origin + publicPhoto + "?size=" + edge)
+        assert.equal(webp.headers.get("content-type"), "image/webp")
+        assert.equal(Buffer.from(await webp.arrayBuffer()).toString("ascii", 8, 12), "WEBP")
+    }
+    assert.equal((await fetch(origin + publicPhoto + "?size=1")).status, 400)
     const thumb = await fetch(origin + publicPhoto + "?thumbnail=true")
     assert.equal(thumb.status, 200)
     assert.match(thumb.headers.get("cache-control"), /public, max-age=0, s-maxage=60/)
@@ -444,6 +451,28 @@ try {
     await update(newPath, { details: info }, 422)
     await update(newPath, { ...newDraft, visibility: "published" }, 422)
     await update(newPath, { ...newDraft, image_base64: "bad" }, 400)
+    const staged = { id: crypto.randomUUID(), parts: 2 }
+    const stage = (part, body, session = cookie) =>
+        fetch(origin + "/draft/uploads/" + staged.id + "/" + part, {
+            method: "POST",
+            headers: { Origin: browser, Cookie: session, "Content-Type": "application/octet-stream" },
+            body,
+        })
+    const first = Buffer.alloc(4 * 1024 * 1024)
+    png.copy(first)
+    assert.equal((await stage(0, first, "")).status, 401)
+    assert.equal((await stage(16, png)).status, 400)
+    assert.equal((await stage(0, Buffer.alloc(first.length + 1))).status, 413)
+    assert.equal((await stage(0, first)).status, 204)
+    const phone = { details: draft.details, upload: staged }
+    await update(newPath, phone, 400)
+    await update(newPath, { ...newDraft, upload: staged }, 400)
+    assert.equal((await stage(1, Buffer.from([1]))).status, 204)
+    const large = await update(newPath, phone)
+    assert.ok(large.has_photo)
+    const privatePreview = "/draft/" + large.id + "/preview?size=360"
+    assert.equal((await view(privatePreview)).headers.get("content-type"), "image/webp")
+    assert.equal((await fetch(origin + privatePreview.replace("/draft", "/gallery"))).status, 404)
     const added = await update(newPath, newDraft)
     assert.equal(added.visibility, "draft")
     assert.equal(added.has_photo, true)

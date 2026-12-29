@@ -1,7 +1,37 @@
-import { useRef, useState } from "react"
-import { RotateCcw, Upload } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { RotateCcw, Upload, CircleAlert } from "lucide-react"
+import { maxPhotoBytes } from "../gallery"
 
-export type PhotoChange = "reset" | "reading" | `data:${string}` | undefined
+export type PhotoChange = "reset" | "invalid" | File | undefined
+
+export function PhotoAlert({ message }: { message: string }) {
+    const alert = useRef<HTMLDivElement>(null)
+    useEffect(() => {
+        alert.current?.focus({ preventScroll: true })
+        alert.current?.scrollIntoView({ block: "center" })
+    }, [message])
+    return (
+        <div className="photo-alert" role="alert" tabIndex={-1} ref={alert}>
+            <CircleAlert size={20} />
+            {message}
+        </div>
+    )
+}
+
+function LocalPreview({ file, label }: { file: File; label: string }) {
+    const image = useRef<HTMLImageElement>(null)
+    const [failed, setFailed] = useState(false)
+    useEffect(() => {
+        const url = URL.createObjectURL(file)
+        if (image.current) image.current.src = url
+        return () => URL.revokeObjectURL(url)
+    }, [file])
+    return failed ? (
+        <p role="status">This device can’t preview the file. Save the draft to check the photo.</p>
+    ) : (
+        <img alt={label} ref={image} onError={() => setFailed(true)} />
+    )
+}
 
 export function PhotoEditor({
     current,
@@ -19,48 +49,52 @@ export function PhotoEditor({
     const input = useRef<HTMLInputElement>(null)
     const [error, setError] = useState("")
     const label = original ? "Profile photo" : "Painting photo"
-    const pending = photo === "reading"
-    const preview = photo === "reset" ? original : pending ? current : (photo ?? current)
+    const preview = photo === "reset" ? original : current
+    const [selection, setSelection] = useState(0)
     function choose(file?: File) {
         if (!file) return
-        setError("")
-        if (!file.size || file.size > 4194304 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-            setError("Choose a JPEG, PNG or WebP up to 4 MB.")
+        setSelection((n) => n + 1)
+        if (!file.size || file.size > maxPhotoBytes) {
+            change("invalid")
+            setError(
+                file.size
+                    ? "This photo is over 64 MB. Choose another photo or a screenshot."
+                    : "This file is empty. Choose another photo."
+            )
             return
         }
-        change("reading")
-        const reader = new FileReader()
-        reader.onerror = () => {
-            change(photo)
-            setError("Couldn’t open this photo. Try another file.")
-        }
-        reader.onload = () => change(reader.result as `data:${string}`)
-        reader.readAsDataURL(file)
+        setError("")
+        change(file)
     }
     return (
         <div className="photo-editor" role="group" aria-label={label}>
-            {preview && (
-                <img src={preview} alt={label} crossOrigin={preview === current ? "use-credentials" : undefined} />
+            {typeof photo === "object" ? (
+                <LocalPreview key={selection} file={photo} label={label} />
+            ) : (
+                preview && (
+                    <img src={preview} alt={label} crossOrigin={preview === current ? "use-credentials" : undefined} />
+                )
             )}
             <div>
                 <strong>{label}</strong>
-                <p>JPEG, PNG or WebP up to 4 MB</p>
+                <p>Choose a photo from your phone, up to 64 MB. We’ll resize it for you.</p>
+                {typeof photo === "object" && <p role="status">Photo selected. Save the draft to upload it.</p>}
                 <input
                     hidden
                     ref={input}
                     aria-label={label}
                     type="file"
-                    accept="image/jpeg,image/png,image/webp"
+                    accept="image/*,.heic,.heif,.avif"
                     onChange={(e) => {
                         choose(e.currentTarget.files?.[0])
                         e.currentTarget.value = ""
                     }}
                 />
                 <div className="edit-row">
-                    <button type="button" disabled={disabled || pending} onClick={() => input.current?.click()}>
-                        <Upload size={18} /> {pending ? "Reading…" : "Upload photo"}
+                    <button type="button" disabled={disabled} onClick={() => input.current?.click()}>
+                        <Upload size={18} /> Upload photo
                     </button>
-                    {photo && !pending ? (
+                    {photo ? (
                         <button
                             type="button"
                             disabled={disabled}
@@ -73,8 +107,7 @@ export function PhotoEditor({
                         </button>
                     ) : (
                         original &&
-                        original !== current &&
-                        !pending && (
+                        original !== current && (
                             <button
                                 type="button"
                                 disabled={disabled}
@@ -88,7 +121,7 @@ export function PhotoEditor({
                         )
                     )}
                 </div>
-                {error && <p role="alert">{error}</p>}
+                {error && <PhotoAlert key={selection} message={error} />}
             </div>
         </div>
     )

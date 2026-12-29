@@ -48,6 +48,7 @@ pub struct NewPainting {
 pub struct NewDraft {
     pub details: NewPainting,
     pub image_base64: Option<String>,
+    pub upload: Option<crate::photos::Upload>,
 }
 
 #[derive(utoipa::ToSchema, Serialize, Deserialize, JsonSchema)]
@@ -129,6 +130,7 @@ pub struct PaintingEdit {
     visibility: Visibility,
     /// Only drafts accept a replacement photo. Save and review it before publishing.
     image_base64: Option<String>,
+    upload: Option<crate::photos::Upload>,
 }
 
 impl Details {
@@ -166,7 +168,12 @@ impl App {
         Ok(serde_json::from_str(&row.ok_or(Error::Missing)?)?)
     }
 
-    pub async fn create(&self, new: NewPainting, image_base64: Option<String>) -> Result<Painting> {
+    pub async fn create(
+        &self,
+        new: NewPainting,
+        image_base64: Option<String>,
+        upload: Option<crate::photos::Upload>,
+    ) -> Result<Painting> {
         let details = Details {
             painted_on: Some(new.painted_on),
             info: new.info,
@@ -177,10 +184,7 @@ impl App {
             revision: 1,
             visibility: Visibility::Draft,
             details,
-            photo_id: match image_base64 {
-                Some(data) => Some(self.store_encoded_photo(data).await?),
-                None => None,
-            },
+            photo_id: self.save_photo(image_base64, upload).await?,
             previous_availability: None,
         };
         self.db
@@ -202,7 +206,7 @@ impl App {
         if p.visibility == Visibility::Archived || edit.visibility == Visibility::Archived {
             return Err(Error::Bad("Use the delete or restore action"));
         }
-        if edit.image_base64.is_some()
+        if (edit.image_base64.is_some() || edit.upload.is_some())
             && (p.visibility != Visibility::Draft || edit.visibility != Visibility::Draft)
         {
             return Err(Error::Bad("Only drafts can receive a new photo"));
@@ -214,8 +218,8 @@ impl App {
             visibility: Some(edit.visibility),
             price_usd_cents: None,
         })?;
-        if let Some(data) = edit.image_base64 {
-            p.photo_id = Some(self.store_encoded_photo(data).await?);
+        if let Some(photo) = self.save_photo(edit.image_base64, edit.upload).await? {
+            p.photo_id = Some(photo);
         }
         self.save(p, was_public).await
     }

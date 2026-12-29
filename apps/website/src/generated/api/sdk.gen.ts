@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddPaintingData, AddPaintingErrors, AddPaintingResponses, AdminHeaderData, AdminHeaderResponses, AdminPageData, AdminPageResponses, AdminPortraitData, AdminPortraitErrors, AdminPortraitResponses, AdminProfileData, AdminProfileResponses, ChangeStatusData, ChangeStatusErrors, ChangeStatusResponses, CreateData, CreateErrors, CreateResponses, DailyArtData, DailyArtErrors, DailyArtResponses, DailyImageData, DailyImageErrors, DailyImageResponses, DecideHeaderData, DecideHeaderErrors, DecideHeaderResponses, DecidePageData, DecidePageErrors, DecidePageResponses, DecideProfileData, DecideProfileErrors, DecideProfileResponses, DraftCatalogData, DraftCatalogErrors, DraftCatalogResponses, DraftImageData, DraftImageErrors, DraftImageResponses, EditData, EditErrors, EditResponses, EmailSetupData, EmailSetupErrors, EmailSetupResponses, ExchangeData, ExchangeErrors, ExchangeResponses, ForgotData, ForgotErrors, ForgotResponses, GalleryCatalogData, GalleryCatalogResponses, GalleryImageData, GalleryImageErrors, GalleryImageResponses, GalleryWorkData, GalleryWorkErrors, GalleryWorkResponses, HealthData, HealthResponses, InquireData, InquireErrors, InquireResponses, ListData, ListErrors, ListResponses, LogoutData, LogoutResponses, McpData, McpErrors, McpResponses, PreviewData, PreviewErrors, PreviewResponses, PublicHeaderData, PublicHeaderResponses, PublicPageData, PublicPageResponses, PublicPortraitData, PublicPortraitErrors, PublicPortraitResponses, PublicProfileData, PublicProfileResponses, ReadData, ReadErrors, ReadResponses, RequestDraftLinkData, RequestDraftLinkErrors, RequestDraftLinkResponses, SaveHeaderData, SaveHeaderErrors, SaveHeaderResponses, SavePageData, SavePageErrors, SavePageResponses, SavePaintingData, SavePaintingErrors, SavePaintingResponses, SaveProfileData, SaveProfileErrors, SaveProfileResponses, SetupGuideData, SetupGuideResponses, SignedInData, SignedInResponses, UploadData, UploadErrors, UploadResponses, WhoamiData, WhoamiErrors, WhoamiResponses } from './types.gen';
+import type { AddPaintingData, AddPaintingErrors, AddPaintingResponses, AdminHeaderData, AdminHeaderResponses, AdminPageData, AdminPageResponses, AdminPortraitData, AdminPortraitErrors, AdminPortraitResponses, AdminProfileData, AdminProfileResponses, ChangeStatusData, ChangeStatusErrors, ChangeStatusResponses, CreateData, CreateErrors, CreateResponses, DailyArtData, DailyArtErrors, DailyArtResponses, DailyImageData, DailyImageErrors, DailyImageResponses, DecideHeaderData, DecideHeaderErrors, DecideHeaderResponses, DecidePageData, DecidePageErrors, DecidePageResponses, DecideProfileData, DecideProfileErrors, DecideProfileResponses, DraftCatalogData, DraftCatalogErrors, DraftCatalogResponses, DraftImageData, DraftImageErrors, DraftImageResponses, EditData, EditErrors, EditResponses, EmailSetupData, EmailSetupErrors, EmailSetupResponses, ExchangeData, ExchangeErrors, ExchangeResponses, ForgotData, ForgotErrors, ForgotResponses, GalleryCatalogData, GalleryCatalogResponses, GalleryImageData, GalleryImageErrors, GalleryImageResponses, GalleryWorkData, GalleryWorkErrors, GalleryWorkResponses, HealthData, HealthResponses, InquireData, InquireErrors, InquireResponses, ListData, ListErrors, ListResponses, LogoutData, LogoutResponses, McpData, McpErrors, McpResponses, PreviewData, PreviewErrors, PreviewResponses, PublicHeaderData, PublicHeaderResponses, PublicPageData, PublicPageResponses, PublicPortraitData, PublicPortraitErrors, PublicPortraitResponses, PublicProfileData, PublicProfileResponses, ReadData, ReadErrors, ReadResponses, RequestDraftLinkData, RequestDraftLinkErrors, RequestDraftLinkResponses, SaveHeaderData, SaveHeaderErrors, SaveHeaderResponses, SavePageData, SavePageErrors, SavePageResponses, SavePaintingData, SavePaintingErrors, SavePaintingResponses, SaveProfileData, SaveProfileErrors, SaveProfileResponses, SetupGuideData, SetupGuideResponses, SignedInData, SignedInResponses, UploadData, UploadErrors, UploadPartData, UploadPartErrors, UploadPartResponses, UploadResponses, WhoamiData, WhoamiErrors, WhoamiResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -276,6 +276,24 @@ export const changeStatus = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
+ * Stage one 0-based part (up to 4 MiB). No draft changes until the artist saves.
+ */
+export const uploadPart = <ThrowOnError extends boolean = false>(options: Options<UploadPartData, ThrowOnError>) => (options.client ?? client).post<UploadPartResponses, UploadPartErrors, ThrowOnError>({
+    bodySerializer: null,
+    security: [{
+            in: 'cookie',
+            name: '__Host-gallery_admin',
+            type: 'apiKey'
+        }],
+    url: '/draft/uploads/{id}/{part}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/octet-stream',
+        ...options.headers
+    }
+});
+
+/**
  * Read a draft display copy.
  */
 export const draftImage = <ThrowOnError extends boolean = false>(options: Options<DraftImageData, ThrowOnError>) => (options.client ?? client).get<DraftImageResponses, DraftImageErrors, ThrowOnError>({
@@ -333,7 +351,7 @@ export const publicPortrait = <ThrowOnError extends boolean = false>(options?: O
 export const galleryWork = <ThrowOnError extends boolean = false>(options: Options<GalleryWorkData, ThrowOnError>) => (options.client ?? client).get<GalleryWorkResponses, GalleryWorkErrors, ThrowOnError>({ url: '/gallery/{id}', ...options });
 
 /**
- * Display the published JPEG without camera metadata.
+ * Display the published painting without camera metadata.
  */
 export const galleryImage = <ThrowOnError extends boolean = false>(options: Options<GalleryImageData, ThrowOnError>) => (options.client ?? client).get<GalleryImageResponses, GalleryImageErrors, ThrowOnError>({ url: '/gallery/{id}/preview', ...options });
 

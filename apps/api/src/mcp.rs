@@ -155,7 +155,7 @@ impl Gallery {
         )
     )]
     async fn create_painting(&self, Parameters(details): Parameters<NewPainting>) -> Reply {
-        reply(self.app.create(details, None).await)
+        reply(self.app.create(details, None, None).await)
     }
 
     #[tool(

@@ -82,6 +82,7 @@ export type Inquiry = {
 export type NewDraft = {
     details: NewPainting;
     image_base64?: string | null;
+    upload?: Upload | null;
 };
 
 export type NewPainting = PaintingInfo & {
@@ -123,6 +124,7 @@ export type PaintingEdit = {
      */
     image_base64?: string | null;
     revision: number;
+    upload?: Upload | null;
     visibility: Visibility;
 };
 
@@ -161,6 +163,7 @@ export type ProfileEdit = {
     reset_portrait?: boolean;
     revision: number;
     summary?: string | null;
+    upload?: Upload | null;
 };
 
 export type ProfilePreview = {
@@ -182,6 +185,11 @@ export type StatusChange = {
     action: Action;
     id: string;
     revision: number;
+};
+
+export type Upload = {
+    id: string;
+    parts: number;
 };
 
 export type Visibility = 'draft' | 'published' | 'archived';
@@ -489,7 +497,16 @@ export type DecideProfileResponse = DecideProfileResponses[keyof DecideProfileRe
 export type AdminPortraitData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * Refresh the preview after edits
+         */
+        revision?: number;
+        /**
+         * WebP long edge in pixels
+         */
+        size?: number;
+    };
     url: '/draft/profile/portrait';
 };
 
@@ -641,6 +658,46 @@ export type ChangeStatusResponses = {
 
 export type ChangeStatusResponse = ChangeStatusResponses[keyof ChangeStatusResponses];
 
+export type UploadPartData = {
+    body: Blob | File;
+    path: {
+        /**
+         * Random UUID per file
+         */
+        id: string;
+        /**
+         * 0 through 15
+         */
+        part: number;
+    };
+    query?: never;
+    url: '/draft/uploads/{id}/{part}';
+};
+
+export type UploadPartErrors = {
+    /**
+     * Invalid part
+     */
+    400: unknown;
+    /**
+     * Sign in required
+     */
+    401: unknown;
+    /**
+     * Part too large
+     */
+    413: unknown;
+};
+
+export type UploadPartResponses = {
+    /**
+     * Part stored
+     */
+    204: void;
+};
+
+export type UploadPartResponse = UploadPartResponses[keyof UploadPartResponses];
+
 export type DraftImageData = {
     body?: never;
     path: {
@@ -650,6 +707,14 @@ export type DraftImageData = {
         id: string;
     };
     query?: {
+        /**
+         * Refresh the preview after edits
+         */
+        revision?: number;
+        /**
+         * WebP long edge (360, 720, 1200 or 1920)
+         */
+        size?: number;
         /**
          * Resize for the gallery grid
          */
@@ -803,7 +868,12 @@ export type PublicProfileResponse = PublicProfileResponses[keyof PublicProfileRe
 export type PublicPortraitData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * WebP long edge in pixels
+         */
+        size?: number;
+    };
     url: '/gallery/profile/portrait';
 };
 
@@ -860,6 +930,10 @@ export type GalleryImageData = {
         id: string;
     };
     query?: {
+        /**
+         * WebP long edge (360, 720, 1200 or 1920)
+         */
+        size?: number;
         /**
          * Resize for the gallery grid
          */
