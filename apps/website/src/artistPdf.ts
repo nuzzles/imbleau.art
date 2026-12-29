@@ -33,14 +33,14 @@ export function createArtistPdf(kind: ArtistPage, text: string) {
     const content: Content[] = bio
         ? [
               { text: "Roselynn Imbleau", fontSize: 24, bold: true },
-              { text: title, fontSize: 14, margin: [0, 3, 0, 16] },
+              { text: title, fontSize: 16, margin: [0, 3, 0, 16] },
               ...text
                   .trim()
                   .replace(/\r\n/g, "\n")
                   .split(/\n[ \t]*\n+/)
                   .map((paragraph) => ({
                       text: paragraph,
-                      fontSize: 12,
+                      fontSize: 14,
                       lineHeight: 1.3,
                       marginBottom: 10,
                   })),
