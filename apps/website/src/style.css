@@ -803,6 +803,13 @@ form h2,
 .artist-page h1 {
     margin-top: 12px;
 }
+.cv-intro {
+    container-type: inline-size;
+}
+.cv-intro h1 {
+    /* Leave room for the full word “Curriculum” when the column stops growing. */
+    font-size: clamp(2.8rem, 4.2vw, 24cqi);
+}
 .artist-page .solid {
     margin-top: 22px;
 }

@@ -46,7 +46,7 @@ export function ArtistPdfPreview({ kind, text, draft, children }: Props) {
     }, [kind, text])
     return (
         <>
-            <div>
+            <div className={kind === "cv" ? "cv-intro" : undefined}>
                 {children}
                 <a className="solid" href={download} aria-disabled={!download} download={`artist-${kind}.pdf`}>
                     <Download size={18} /> {draft ? "Download preview (PDF)" : `Download ${label} (PDF)`}
